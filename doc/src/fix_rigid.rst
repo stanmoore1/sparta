@@ -602,10 +602,14 @@ accuracy.  The *euler* update is first order in the timestep and
 *richardson* is second order: on a freely tumbling asymmetric body
 richardson reproduced the analytic polhode period to 5e-8 relative,
 against 7e-3 for euler at the same timestep.  Prefer *richardson* when
-the body orientation itself matters, noting that its rotation is then
-no longer exactly the constant-rate rotation the collision tests
-assume, a difference of the same order as the rest of the gas-body
-coupling.
+the body orientation itself matters.  Its end-of-step orientation is
+not exactly a rotation of the start orientation at constant angular
+velocity, which is the motion the collision tests assume; so that the
+geometry particles collide with is the geometry installed at the end of
+the step, the surfs are moved during the step at the constant angular
+velocity which carries the start orientation exactly onto the
+*richardson* end orientation.  Without this, particles in the thin
+sliver between the two would end the step inside a precessing body.
 
 The *push* keyword enables push-off forces which repel the body from
 static (non-body) surface elements, and from other rigid bodies,

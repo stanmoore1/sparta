@@ -945,6 +945,39 @@ void FixRigid::initial_integrate()
       quatnew1[2] = quat1[2];
       quatnew1[3] = quat1[3];
       MathExtra::richardson(quatnew1,angmom1,omega1,inertia[ibody],dthalf);
+
+      // the mover tests collisions against the body rotating at the
+      //   constant omega1 from its start-of-step orientation, and the
+      //   surfs are installed at quatnew1 at the end of the step.  the
+      //   richardson end orientation is not exactly the constant-omega
+      //   rotation of quat1 (they differ at second order in dt for a
+      //   precessing body), so particles within that sliver of the
+      //   surface would end the step inside the installed body and be
+      //   deleted.  the surfs are therefore moved at the constant
+      //   angular velocity which carries quat1 exactly onto quatnew1;
+      //   the orientation keeps richardson's accuracy, and the geometry
+      //   the particles collide with is the geometry installed
+
+      double qinv[4],qrel[4];
+      qinv[0] = quat1[0];
+      qinv[1] = -quat1[1];
+      qinv[2] = -quat1[2];
+      qinv[3] = -quat1[3];
+      MathExtra::quatquat(quatnew1,qinv,qrel);
+      if (qrel[0] < 0.0) {
+        qrel[0] = -qrel[0];
+        qrel[1] = -qrel[1];
+        qrel[2] = -qrel[2];
+        qrel[3] = -qrel[3];
+      }
+      double vlen = sqrt(qrel[1]*qrel[1] + qrel[2]*qrel[2] + qrel[3]*qrel[3]);
+      if (vlen > 0.0) {
+        double rate = 2.0*atan2(vlen,qrel[0]) / (dt*vlen);
+        omega1[0] = rate*qrel[1];
+        omega1[1] = rate*qrel[2];
+        omega1[2] = rate*qrel[3];
+      } else omega1[0] = omega1[1] = omega1[2] = 0.0;
+      if (dim == 2) omega1[0] = omega1[1] = 0.0;
     } else {
       double wmag = MathExtra::len3(omega1);
       if (wmag > 0.0) {

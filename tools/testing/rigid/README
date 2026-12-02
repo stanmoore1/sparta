@@ -38,6 +38,10 @@ spinleak      diffuse 24-gon spinning at 0.08 rad/step in resting gas:
               deletions, particle count exactly conserved)
 spinleak3d    the same for a cube spinning about a skew axis, where
               curved paths also re-enter through neighboring faces
+tumbleleak    asymmetric cube tumbling at ~0.06 rad/step with rotate
+              richardson: the surfs move at the rotation which carries
+              the start orientation exactly onto the end one, so no
+              particle ends the step inside the body
 remap         cutcell and incremental remap modes produce identical
               deterministic trajectories
 multiremap    two gas-driven bodies give identical trajectories in
