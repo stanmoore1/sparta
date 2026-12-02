@@ -25,7 +25,7 @@ R = 1000.0
 DT = 4.0e-5
 M = R * FNUM * MASS
 IZZ = M / 6.0
-NEQ, NOUT_EQ = 100000, 10
+NEQ, NOUT_EQ, NSEED_EQ = 25000, 10, 4
 NDECAY, NOUT_DECAY, NSEED, V0 = 400, 2, 8, 60.0
 FIT_STEPS = 40          # decay fit window, about one relaxation time
 
@@ -49,20 +49,27 @@ def thermal(exe, plt):
     out, worst_z, worst_fdt, deleted = {}, 0.0, 0.0, 0
     fig, ax = plt.subplots(1, 2, figsize=(12.0, 4.0))
     for k, model in enumerate(("specular", "diffuse")):
-        s = _stats(exe, model, {"nsteps": NEQ, "nout": NOUT_EQ})
-        cut = len(s["Step"]) // 10
-        vx, vy, wz = (s[c][cut:] for c in ("f_1[4]", "f_1[5]", "f_1[15]"))
-        deleted += int(s["f_1"][-1])
-        ttr, ttr_e = _blocks(0.5 * M * (vx ** 2 + vy ** 2) / teff)
-        trot, trot_e = _blocks(IZZ * wz ** 2 / teff)
-
-        # equilibrium velocity autocorrelation, both components
+        # NSEED_EQ independent equilibrium runs, each with its first 10%
+        #   discarded; temperatures from velocity fluctuations about each
+        #   run's mean, autocorrelation summed over runs and components
         lags = 60
         c = np.zeros(lags)
-        for x in (vx, vy):
-            x = x - x.mean()
-            n = len(x)
-            c += np.array([np.mean(x[:n - j] * x[j:]) for j in range(lags)])
+        etr, erot = [], []
+        for j in range(NSEED_EQ):
+            s = _stats(exe, model, {"nsteps": NEQ, "nout": NOUT_EQ,
+                                    "seed": 2000 + j})
+            cut = len(s["Step"]) // 10
+            vx, vy, wz = (s[k][cut:] for k in ("f_1[4]", "f_1[5]", "f_1[15]"))
+            deleted += int(s["f_1"][-1])
+            vx, vy, wz = vx - vx.mean(), vy - vy.mean(), wz - wz.mean()
+            etr.append(0.5 * M * (vx ** 2 + vy ** 2) / teff)
+            erot.append(IZZ * wz ** 2 / teff)
+            for x in (vx, vy):
+                n = len(x)
+                c += np.array([np.mean(x[:n - i] * x[i:])
+                               for i in range(lags)])
+        ttr, ttr_e = _blocks(np.concatenate(etr))
+        trot, trot_e = _blocks(np.concatenate(erot))
         c /= c[0]
         tl = np.arange(lags) * NOUT_EQ * DT
         sel = c > 0.1

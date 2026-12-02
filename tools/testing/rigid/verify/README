@@ -222,8 +222,10 @@ the results.json and plots of the run behind the verification memo.
 Deck   in.verify.equip            Code  m_thermal.thermal
 Plot   plots/12_equipartition_fdt.png
 
-A unit square of mass M = 1000 fnum m in a periodic box of gas at 300 K
-(VSS collisions), walls specular or diffuse at 300 K.  Each simulation
+A unit square of mass M = 1000 fnum m in a box of gas at 300 K (VSS
+collisions, specular box walls, 4 runs of 25000 steps), body walls
+specular or diffuse at 300 K.  Temperatures are taken from the velocity
+fluctuations about each run's mean.  Each simulation
 particle carries the momentum of fnum molecules, so the body
 equilibrates at the effective temperature fnum T:
 <M (vx^2 + vy^2)>/2 = fnum k T and <I wz^2> = fnum k T.  Released at

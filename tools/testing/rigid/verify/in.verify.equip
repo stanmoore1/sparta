@@ -1,9 +1,13 @@
 # VERIFY: equipartition and fluctuation-dissipation of a free body
 #
-# A unit square (2d) of mass M = R * fnum * m, R = 1000, in a periodic
-# box of N2-like gas at 300 K with VSS collisions, its walls specular or
-# diffuse at 300 K.  Each simulation particle carries the momentum of
-# fnum molecules, so a body exchanging momentum with it equilibrates at
+# A unit square (2d) of mass M = R * fnum * m, R = 1000, in a box of
+# N2-like gas at 300 K with VSS collisions, its walls specular or
+# diffuse at 300 K.  The box walls are specular (boundary r): a periodic
+# box would conserve the random net momentum of the initial particles,
+# a drift of about sqrt(kT/m)/sqrt(N) ~ 2 m/s here, and the body would
+# ride it to the periodic boundary, which it may not cross.
+# Each simulation particle carries the momentum of fnum molecules, so a
+# body exchanging momentum with it equilibrates at
 # the effective temperature fnum*T:
 #   <M (vx^2 + vy^2)> / 2 = fnum k T,   <I wz^2> = fnum k T
 # Released at v0 (several thermal speeds, Mach 0.13) the body's mean
@@ -25,7 +29,7 @@ variable            seed   index 12345
 seed                ${seed}
 
 dimension           2
-boundary            p p p
+boundary            r r p
 create_box          0 10 0 10 -0.5 0.5
 create_grid         20 20 1
 
