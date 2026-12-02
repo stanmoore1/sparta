@@ -18,7 +18,7 @@ Running
   cd tools/testing/rigid/verify
   python3 run_verify.py --exe ../../../../src/spa_mpi --mpi "mpirun -np 4"
 
-runs steps 1-11 (about an hour on 4 cores), writes results.json and
+runs steps 1-12 (about 1.5 hours on 4 cores), writes results.json and
 plots/NN_*.png, and prints PASS or FAIL for each step.  Run a subset
 with --steps 1,4,7, and list the steps with --list.  Steps 12 and 13
 are run by the commands given under them.  Each step can also be run
@@ -217,7 +217,29 @@ Steps 1-11 write a reference set to compare against: reference/ holds
 the results.json and plots of the run behind the verification memo.
 
 
-12. Regression suite
+12. Equipartition and fluctuation-dissipation of a free body
+-----------------------------------------------------------
+Deck   in.verify.equip            Code  m_thermal.thermal
+Plot   plots/12_equipartition_fdt.png
+
+A unit square of mass M = 1000 fnum m in a periodic box of gas at 300 K
+(VSS collisions), walls specular or diffuse at 300 K.  Each simulation
+particle carries the momentum of fnum molecules, so the body
+equilibrates at the effective temperature fnum T:
+<M (vx^2 + vy^2)>/2 = fnum k T and <I wz^2> = fnum k T.  Released at
+60 m/s (several thermal speeds), the ensemble-mean velocity of 8 runs
+must decay with the relaxation time of the equilibrium velocity
+autocorrelation (fluctuation-dissipation at fnum T).  Together these
+mean simulated diffusion coefficients are fnum times the physical ones,
+so Brownian translation and rotation can be computed at any fnum with
+M >> fnum m.  This also tests the recoil correction: a collision model
+that reflected particles as from an infinitely massive wall would add
+energy of order fnum m / M per collision (see the fix rigid doc page).
+Pass   every temperature ratio within 3 standard errors of 1, decay and
+       equilibrium relaxation times within 10%, no particle deleted.
+
+
+13. Regression suite
 --------------------
   cd tools/testing/rigid
   python3 run_tests.py --exe ../../../src/spa_mpi --mpi "mpirun -np 1"
@@ -228,7 +250,7 @@ The behavioural and robustness decks, each documented in ../README.
 Pass   0 failed in all three configurations.
 
 
-13. Examples against their logs, on 1 and 4 procs
+14. Examples against their logs, on 1 and 4 procs
 -------------------------------------------------
   python3 check_examples.py --exe ../../../../src/spa_mpi
 
@@ -240,8 +262,8 @@ Pass   every deck MATCH on both processor counts.
 
 Files
 -----
-run_verify.py      driver for steps 1-11
-check_examples.py  step 13
+run_verify.py      driver for steps 1-12
+check_examples.py  step 14
 in.soak, check_soak.py   long 3d soak of a gas-driven body near a static
                    sphere (zero deletions, exact particle count, energy
                    within 1%); -var nx/fnum scale it up for benchmarks

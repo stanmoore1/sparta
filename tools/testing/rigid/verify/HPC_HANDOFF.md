@@ -101,7 +101,7 @@ Tools in `tools/testing/rigid/` and `tools/testing/rigid/verify/`:
 | Tool | What it does |
 |---|---|
 | `run_tests.py` | The regression suite. `--exe` names the binary, `--mpi "mpirun -np N"` sets the launcher, `--args` passes extra flags (e.g. `"-k on g 1 -sf kk"`), `--dist` runs the distributed-surf subset, `--tests a,b` picks a subset. Exit code = number of failures. |
-| `verify/run_verify.py` | Precision checks, steps 1-11. About 1 hour on 4 cores. Writes `results.json` and `plots/`. |
+| `verify/run_verify.py` | Precision checks, steps 1-12. About 1.5 hours on 4 cores. Writes `results.json` and `plots/`. |
 | `verify/check_examples.py` | Examples against their shipped logs, on 1 and 4 ranks. Logs exist only for 1 and 4 ranks. |
 | `verify/in.soak` + `verify/check_soak.py` | A long 3D run (details below). |
 | `verify/cmp_host_kk.py` | Host vs Kokkos on six deterministic decks. |

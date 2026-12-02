@@ -25,6 +25,7 @@ import m_dynamic
 import m_force
 import m_freerot
 import m_gas
+import m_thermal
 
 # (number, title, function, acceptance test on the returned figure)
 STEPS = [
@@ -55,6 +56,10 @@ STEPS = [
      m_force.force_extra, lambda r, x: x < 3.0),
     (11, "Free plate driven by a beam vs exact trajectory",
      m_dynamic.plate, lambda r, x: x < 1e-2),
+    (12, "Equipartition at fnum*T and fluctuation-dissipation",
+     m_thermal.thermal,
+     lambda r, x: x < 3.0 and r["fdt_max_deviation"] < 0.1 and
+     r["deleted_particles"] == 0),
 ]
 
 

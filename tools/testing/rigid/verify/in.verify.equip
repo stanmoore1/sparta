@@ -1,0 +1,57 @@
+# VERIFY: equipartition and fluctuation-dissipation of a free body
+#
+# A unit square (2d) of mass M = R * fnum * m, R = 1000, in a periodic
+# box of N2-like gas at 300 K with VSS collisions, its walls specular or
+# diffuse at 300 K.  Each simulation particle carries the momentum of
+# fnum molecules, so a body exchanging momentum with it equilibrates at
+# the effective temperature fnum*T:
+#   <M (vx^2 + vy^2)> / 2 = fnum k T,   <I wz^2> = fnum k T
+# Released at v0 (several thermal speeds, Mach 0.13) the body's mean
+# velocity decays with the same relaxation time as the equilibrium
+# velocity autocorrelation, if the gas-body coupling satisfies the
+# fluctuation-dissipation theorem at that temperature.  Then simulated
+# diffusion coefficients are fnum times the physical ones, at any fnum
+# with M >> fnum m.
+#
+#   -var model specular|diffuse  -var v0 <m/s>  -var nsteps <n>
+#   -var nout <n>  -var seed <s>
+
+variable            model  index specular
+variable            R      index 1000.0
+variable            v0     index 0.0
+variable            nsteps index 100000
+variable            nout   index 10
+variable            seed   index 12345
+seed                ${seed}
+
+dimension           2
+boundary            p p p
+create_box          0 10 0 10 -0.5 0.5
+create_grid         20 20 1
+
+global              nrho 1.0e18 fnum 2.0e15
+species             air.species N
+mixture             air N vstream 0 0 0 temp 300.0
+collide             vss air air.vss
+
+read_surf           data.square group body
+if "${model} == specular" then "surf_collide 1 specular" &
+   else "surf_collide 1 diffuse 300.0 1.0"
+surf_modify         all collide 1
+
+create_particles    air n 0
+
+timestep            4.0e-5
+global              rigid yes
+
+# square of side 1: Izz = M/6, in-plane moments M/12 (unused in 2d)
+variable            M   equal ${R}*2.0e15*2.325e-26
+variable            I   equal v_M/6.0
+variable            Ixy equal v_M/12.0
+fix                 1 rigid body single body mass ${M} com 5 5 0 &
+                    vcom ${v0} 0 0 moi ${Ixy} ${Ixy} ${I} 0 0 0 angmom 0 0 0
+
+stats               ${nout}
+stats_style         step np f_1 f_1[4] f_1[5] f_1[15]
+stats_modify        format float %20.13e
+run                 ${nsteps}
