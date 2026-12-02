@@ -391,6 +391,10 @@ def test_spinleak3d(exe_cmd):
     return spin_leak(exe_cmd, "in.test.spinleak3d")
 
 
+def test_tumbleleak(exe_cmd):
+    return spin_leak(exe_cmd, "in.test.tumbleleak")
+
+
 def compare_remap_modes(exe_cmd, deck, keys, labels):
     """Run deck in both remap modes, require identical final values."""
     results = {}
@@ -2250,6 +2254,7 @@ TESTS = [
     ("overrun", test_overrun),
     ("spinleak", test_spinleak),
     ("spinleak3d", test_spinleak3d),
+    ("tumbleleak", test_tumbleleak),
     ("remap", test_remap),
     ("multiremap", test_multiremap),
     ("transplane", test_transplane),
@@ -2316,7 +2321,7 @@ TESTS = [
 
 DIST_TESTS = {"ballistic", "force", "rotation", "bounce", "restitution",
               "momentum",
-              "overrun", "spinleak", "spinleak3d",
+              "overrun", "spinleak", "spinleak3d", "tumbleleak",
               "remap", "multiremap", "transplane", "staticdist",
               "staticdist3d",
               "splitcell", "gridchange", "exitbox", "twobody", "pushpair",
