@@ -396,11 +396,31 @@ side it started, having transferred almost no momentum; but beyond a
 reflex edge (an element which folds up over its neighbor, as where
 the quads of a subdivided cube are split along the inward diagonal)
 it lies inside the body, behind the neighbor, and a particle
-reflected from there ended the step inside it.  In that case the
-elements of the body in the cell are tested again on the exact path,
-for a crossing of an element's plane which lies within the element,
-and an earlier one, the entry through the neighbor, is taken
-instead.
+reflected from there ended the step inside it.
+
+The chord also decides which particles hit the body at all, and that
+decision is biased.  The exact path departs from the chord by up to
+about \|w\| dt times the distance the particle travels in the step,
+and which way it departs depends on the particle's direction relative
+to the rotation, so for particles that graze the surface a chord test
+alone misses some moving with the surface and hits some moving against
+it.  Every collision is still exact, but the particles that collide
+carry a tangential momentum against the rotation on average: a body
+then feels a friction torque without the matching fluctuations, and a
+free body equilibrates at a rotational temperature below fnum*T, by a
+relative amount of order the distance a particle travels in a step
+over the size of the body (20% for a sphere 10 nm in radius in argon
+at 21.5 ps per step).  So every path that meets elements of a rotating
+body in a cell also tests those elements on the exact path, for a
+single crossing of an element's plane which lies within the element.
+An exact crossing earlier than the chord's hit is taken instead; this
+recovers the grazing particles the chord misses, and the entry through
+the neighbor at a reflex edge.  Where the chord's hit lies off its
+element on the exact path (the chord crossed an element the particle
+does not), the earliest exact crossing is taken even if it is later,
+provided nothing else in the cell can be hit; if there is no exact
+crossing at all, the chord's hit stands, which keeps convex edges
+watertight.
 
 A path which starts *on* the body, i.e. the rest of the step of a
 particle the body has just reflected, needs one more test.  Seen from
@@ -416,11 +436,10 @@ radian per step.  For those paths only, the elements of the body are
 also tested on the exact curved path, and the particle collides again
 with the element it re-enters through, which may be the one it left or
 a neighbor.  Without this test such particles ended the step inside
-the body and were deleted.  Every path which starts on the body also
-gets the second exact-path pass described above, which finds a curved
-path re-entering through a neighbor whose plane it crosses only once
-(at a reflex edge) where the chord from the hit point does not cross
-the neighbor.  The effect scales with the rotation
+the body and were deleted.  The exact-path test described above also
+finds a curved path re-entering through a neighbor whose plane it
+crosses only once (at a reflex edge) where the chord from the hit
+point does not cross the neighbor.  The effect scales with the rotation
 angle per step, which is why a warning is issued when that angle
 exceeds 0.1 radian (see below).
 

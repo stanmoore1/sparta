@@ -1,0 +1,55 @@
+# TEST: a spinning specular sphere feels no torque
+#
+# A sphere (data.sphere, 1200 triangles, radius a = 10 nm) is held at a
+# fixed spin rate w = 3e9 rad/s (huge mass and moment of inertia) in a
+# collisionless gas of N atoms at 300 K and 1 atm, in a closed box whose
+# diffuse walls keep the gas isotropic.  A specular sphere exchanges
+# only normal impulses, through its centre, so the mean torque on it is
+# zero up to the faceting of the triangulation (about 1% of the friction
+# torque of a diffuse sphere).  The sphere is offset from the grid points
+# so that no vertex lies on a cell face.  The particles hitting it travel 1.5 radii
+# per step, and a collision test that decides which particles hit the
+# rotating body from the chord through the mapped path endpoints alone
+# picks grazing particles moving against the rotation over those moving
+# with it: the reflected particles then exert a friction torque of 0.3
+# of the diffuse value here, which is how this test fails.
+#
+#   -var nsteps <n>
+
+seed                12345
+variable            nsteps index 1000
+variable            a      equal 1.0e-8
+variable            L      equal 1.5e-7
+variable            c      equal 0.5*${L}+0.3137*${L}/8.0
+variable            Iz     index 1.0e-30
+variable            w      index 3.0e9
+variable            Lz     equal v_Iz*v_w
+
+dimension           3
+boundary            s s s
+create_box          0 ${L} 0 ${L} 0 ${L}
+create_grid         8 8 8
+
+global              nrho 2.4463e25 fnum 10.0
+global              surfmax 2400
+species             air.species N
+mixture             air N vstream 0 0 0 temp 300.0
+
+surf_collide        wall diffuse 300.0 1.0
+bound_modify        xlo xhi ylo yhi zlo zhi collide wall
+
+read_surf           data.sphere group body scale ${a} ${a} ${a} trans ${c} ${c} ${c}
+surf_collide        body specular
+surf_modify         body collide body
+
+create_particles    air n 0
+timestep            2.15e-11
+global              rigid yes
+
+fix                 1 rigid body single body mass 1.0e-12 com ${c} ${c} ${c} &
+                    vcom 0 0 0 moi ${Iz} ${Iz} ${Iz} 0 0 0 angmom 0 0 ${Lz}
+
+stats               1
+stats_style         step np f_1 f_1[10] f_1[11] f_1[12] f_1[15]
+stats_modify        format float %20.13e
+run                 ${nsteps}

@@ -2115,14 +2115,18 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
 
         } // END of for loop over surfs
 
-        // second pass for a rotating body on the exact mapped path, for
-        //   (a) a chord hit whose exact crossing lies off its element and
-        //   (b) a path starting on the body's surface, as in Update::move()
+        // exact pass for rotating bodies on the exact mapped path: every
+        //   path that meets elements of a rotating body tests them for a
+        //   single crossing of the exact path within the element, and
+        //   (a) takes an exact hit earlier than the chord's hit, and
+        //   (b) where the chord's hit lies off its element on the exact
+        //       path, takes the earliest exact hit even if it is later,
+        //       when nothing else in the cell can be hit in between,
+        //   as in Update::move(), which explains why the chord alone
+        //   biases the collisions of a rotating body
 
-        int ib2 = -1;
         if (rigid_on && DIM > 1) {
-          if (exclude >= 0 && d_rigidmap(exclude) >= 0)
-            ib2 = d_rigidmap(exclude);
+          int offchord = 0;
           if (cflag && minmoving) {
             double bx[3],bv[3],bw[3];
             for (int k = 0; k < 3; k++) {
@@ -2130,75 +2134,107 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
               bv[k] = d_rigidbody(minbody,3+k);
               bw[k] = d_rigidbody(minbody,6+k);
             }
-            double *p1,*p2,*p3,*pn;
-            if (DIM == 3) {
-              p1 = d_tris[minsurf].p1;
-              p2 = d_tris[minsurf].p2;
-              p3 = d_tris[minsurf].p3;
-              pn = d_tris[minsurf].norm;
-            } else {
-              p1 = d_lines[minsurf].p1;
-              p2 = d_lines[minsurf].p2;
-              p3 = nullptr;
-              pn = d_lines[minsurf].norm;
-            }
-            if (GeometryKokkos::moving_hit_off_element(x,xnew,dt-dtremain,
-                                                       dtsurf,p1,p2,p3,pn,
-                                                       bx,bv,bw,minparam))
-              ib2 = minbody;
-          }
-        }
-
-        if (ib2 >= 0) {
-          double bx[3],bv[3],bw[3],z0[3],z1[3];
-          for (int k = 0; k < 3; k++) {
-            bx[k] = d_rigidbody(ib2,k);
-            bv[k] = d_rigidbody(ib2,3+k);
-            bw[k] = d_rigidbody(ib2,6+k);
-          }
-          if (bw[0] != 0.0 || bw[1] != 0.0 || bw[2] != 0.0) {
-            GeometryKokkos::body_frame_path(x,xnew,dt-dtremain,dtsurf,
-                                            bx,bv,bw,z0,z1);
-            if (DIM == 2) z0[2] = z1[2] = 0.0;
-            for (int m = 0; m < nsurf; m++) {
-              if (m < ncut) isurf = d_csurfs_move.entries(csurfs_begin + m);
-              else isurf = d_swelem(extraoff + m - ncut);
-              if ((cflag && isurf == minsurf) || d_rigidmap(isurf) != ib2)
-                continue;
+            if (bw[0] != 0.0 || bw[1] != 0.0 || bw[2] != 0.0) {
+              double *p1,*p2,*p3,*pn;
               if (DIM == 3) {
-                tri = &d_tris[isurf];
-                hitflag = GeometryKokkos::
-                  line_tri_moving_exact(x,xnew,dt-dtremain,dtsurf,
-                                        tri->p1,tri->p2,tri->p3,tri->norm,
-                                        bx,bv,bw,z0,z1,
-                                        xc,nhit,vwallhit,param,side);
+                p1 = d_tris[minsurf].p1;
+                p2 = d_tris[minsurf].p2;
+                p3 = d_tris[minsurf].p3;
+                pn = d_tris[minsurf].norm;
               } else {
-                line = &d_lines[isurf];
-                hitflag = GeometryKokkos::
-                  line_line_moving_exact(x,xnew,dt-dtremain,dtsurf,
-                                         line->p1,line->p2,line->norm,
-                                         bx,bv,bw,z0,z1,
-                                         xc,nhit,vwallhit,param,side);
+                p1 = d_lines[minsurf].p1;
+                p2 = d_lines[minsurf].p2;
+                p3 = nullptr;
+                pn = d_lines[minsurf].norm;
               }
-              if (hitflag && isurf == exclude && param < EPSREHIT)
-                hitflag = 0;
-              if (hitflag && param < minparam && side == OUTSIDE) {
-                cflag = 1;
-                minmoving = 1;
-                minbody = ib2;
-                minparam = param;
-                minsurf = isurf;
-                minxc[0] = xc[0];
-                minxc[1] = xc[1];
-                if (DIM == 3) minxc[2] = xc[2];
-                minnorm[0] = nhit[0];
-                minnorm[1] = nhit[1];
-                minnorm[2] = nhit[2];
-                minvwall[0] = vwallhit[0];
-                minvwall[1] = vwallhit[1];
-                minvwall[2] = vwallhit[2];
-              }
+              if (GeometryKokkos::moving_hit_off_element(x,xnew,dt-dtremain,
+                                                         dtsurf,p1,p2,p3,pn,
+                                                         bx,bv,bw,minparam))
+                offchord = 1;
             }
+          }
+
+          int others = 0;
+          int bsurf = -1;
+          int bbody = -1;
+          int lastib = -1;
+          double bparam = 2.0;
+          double bxc[3],bnhit[3],bvwall[3],z0[3],z1[3];
+          double bx[3],bv[3],bw[3];
+
+          for (int m = 0; m < nsurf; m++) {
+            if (m < ncut) isurf = d_csurfs_move.entries(csurfs_begin + m);
+            else isurf = d_swelem(extraoff + m - ncut);
+            const int ib = d_rigidmap(isurf);
+            if (ib < 0) {
+              others = 1;
+              continue;
+            }
+            if (d_rigidbody(ib,6) == 0.0 && d_rigidbody(ib,7) == 0.0 &&
+                d_rigidbody(ib,8) == 0.0) {
+              others = 1;
+              continue;
+            }
+            if (cflag && isurf == minsurf) continue;
+            if (ib != lastib) {
+              for (int k = 0; k < 3; k++) {
+                bx[k] = d_rigidbody(ib,k);
+                bv[k] = d_rigidbody(ib,3+k);
+                bw[k] = d_rigidbody(ib,6+k);
+              }
+              GeometryKokkos::body_frame_path(x,xnew,dt-dtremain,dtsurf,
+                                              bx,bv,bw,z0,z1);
+              if (DIM == 2) z0[2] = z1[2] = 0.0;
+              lastib = ib;
+            }
+            if (DIM == 3) {
+              tri = &d_tris[isurf];
+              hitflag = GeometryKokkos::
+                line_tri_moving_exact(x,xnew,dt-dtremain,dtsurf,
+                                      tri->p1,tri->p2,tri->p3,tri->norm,
+                                      bx,bv,bw,z0,z1,
+                                      xc,nhit,vwallhit,param,side);
+            } else {
+              line = &d_lines[isurf];
+              hitflag = GeometryKokkos::
+                line_line_moving_exact(x,xnew,dt-dtremain,dtsurf,
+                                       line->p1,line->p2,line->norm,
+                                       bx,bv,bw,z0,z1,
+                                       xc,nhit,vwallhit,param,side);
+            }
+            if (hitflag && isurf == exclude && param < EPSREHIT)
+              hitflag = 0;
+            if (hitflag && side == OUTSIDE && param < bparam) {
+              bparam = param;
+              bsurf = isurf;
+              bbody = ib;
+              bxc[0] = xc[0];
+              bxc[1] = xc[1];
+              bxc[2] = xc[2];
+              bnhit[0] = nhit[0];
+              bnhit[1] = nhit[1];
+              bnhit[2] = nhit[2];
+              bvwall[0] = vwallhit[0];
+              bvwall[1] = vwallhit[1];
+              bvwall[2] = vwallhit[2];
+            }
+          }
+
+          if (bsurf >= 0 && (bparam < minparam || (offchord && !others))) {
+            cflag = 1;
+            minmoving = 1;
+            minbody = bbody;
+            minparam = bparam;
+            minsurf = bsurf;
+            minxc[0] = bxc[0];
+            minxc[1] = bxc[1];
+            if (DIM == 3) minxc[2] = bxc[2];
+            minnorm[0] = bnhit[0];
+            minnorm[1] = bnhit[1];
+            minnorm[2] = bnhit[2];
+            minvwall[0] = bvwall[0];
+            minvwall[1] = bvwall[1];
+            minvwall[2] = bvwall[2];
           }
         }
 

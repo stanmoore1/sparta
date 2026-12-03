@@ -2278,6 +2278,38 @@ def test_tinysurf(exe_cmd):
     return fails
 
 
+def test_spintorque(exe_cmd):
+    # mean torque on a spinning specular sphere: zero up to faceting.  a
+    # collision test that selects the particles hitting a rotating body
+    # from the chord of the mapped path alone favors grazing particles
+    # moving against the rotation, and the torque is then a friction of
+    # about 0.3 of the diffuse free-molecular value (2 pi/3) rho cbar a^4 w
+    import math
+    fails = []
+    rc, out = run_deck(exe_cmd, "in.test.spintorque")
+    if rc:
+        return ["run failed with exit code %d" % rc]
+    rows = parse_stats(out)
+    if len(rows) < 900:
+        return ["too few stats rows (%d)" % len(rows)]
+    m, T, kb, nrho, a = 2.325e-26, 300.0, 1.380649e-23, 2.4463e25, 1.0e-8
+    cbar = math.sqrt(8.0 * kb * T / (math.pi * m))
+    zeta = 2.0 * math.pi / 3.0 * nrho * m * cbar * a ** 4
+    rows = rows[1:]
+    w = rows[0]["f_1[15]"]
+    tz = sum(r["f_1[12]"] for r in rows) / len(rows)
+    ratio = -tz / (zeta * w)
+    if abs(ratio) > 0.05:
+        fails.append("mean torque on a spinning specular sphere is %.3f of "
+                     "the diffuse friction torque, expected |ratio| < 0.05 "
+                     "(biased selection of the particles hitting a rotating "
+                     "body)" % ratio)
+    if rows[-1]["Np"] != rows[0]["Np"]:
+        fails.append("particles lost: %d -> %d"
+                     % (rows[0]["Np"], rows[-1]["Np"]))
+    return fails
+
+
 def insideray_position(dim, s=1.0e-9, c=1.53):
     """Particle position for in.test.insideray: in the bounding box of
     the held body, just in front of its -x face, with the ray of
@@ -2401,6 +2433,7 @@ TESTS = [
     ("tinysurf", test_tinysurf),
     ("insideray", test_insideray),
     ("reflexleak", test_reflexleak),
+    ("spintorque", test_spintorque),
 ]
 
 # tests whose decks support -var dist 1 (global surfs explicit/distributed)

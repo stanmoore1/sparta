@@ -1402,102 +1402,139 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
 
             } // END of for loop over surfs
 
-            // second pass for a rotating body, on the exact mapped path
+            // exact pass for rotating bodies, on the exact mapped path
             // the chord through the mapped endpoints is one segment tested
             //   against every element, so it sees a watertight body as
-            //   watertight, but where the exact path crosses an element it
-            //   can be off by the chord's departure from the path, and two
-            //   cases leak:
-            //   (a) the chord picked an element whose crossing on the exact
-            //       path lies off the element: beyond a reflex edge that
-            //       point is inside the body, behind the neighbor the path
-            //       really entered through
-            //   (b) the path starts on the body's surface (the particle was
-            //       just reflected by it): the chord starts on the surface
-            //       too, and a path curving back through a neighbor of the
-            //       element it left can cross that neighbor where the chord
-            //       does not (moving_reentry() finds only a path crossing
-            //       the plane of an element twice)
-            // so in these cases test the body's elements in this cell for a
-            //   single crossing of the exact path within the element, and
-            //   take it if it is earlier (beyond a convex edge in case (a)
-            //   there is none, and the chord's hit stands)
+            //   watertight, but the exact path departs from it by up to
+            //   about omega*tsub*|u|*tsub, and near the surface the two
+            //   disagree about which element a path crosses, or whether it
+            //   crosses the body at all.  which way they disagree depends
+            //   on the direction of the particle relative to the rotation,
+            //   so a chord test alone biases the particles a rotating body
+            //   collides with: grazing particles moving with the surface
+            //   are missed and ones moving against it are hit.  that adds a
+            //   friction torque without the matching fluctuations, and a
+            //   free body equilibrates at a rotational temperature below
+            //   fnum*T by a relative amount of order |u|*dt/size
+            // so every path that meets elements of a rotating body tests
+            //   them for a single crossing of the exact path within the
+            //   element (moving_element_hit()), and
+            //   (a) takes an exact hit earlier than the chord's hit; this
+            //       includes a path starting on the body's surface (the
+            //       particle was just reflected) which curves back through
+            //       a neighbor of the element it left, and, beyond a reflex
+            //       edge, the element the path really entered through
+            //   (b) where the chord's hit lies off its element on the exact
+            //       path (the chord crossed an element the path does not),
+            //       takes the earliest exact hit even if it is later, when
+            //       nothing else in the cell can be hit in between; with no
+            //       exact hit the chord's hit stands, which keeps convex
+            //       edges watertight
 
-            int ib2 = -1;
             if (RIGID && DIM > 1) {
-              if (exclude >= 0 && rigidmap[exclude] >= 0) ib2 = rigidmap[exclude];
+              int offchord = 0;
               if (cflag && minmoving) {
                 int ib = minbody;
-                double *p1,*p2,*p3,*pn;
-                if (DIM == 3) {
-                  p1 = tris[minsurf].p1;
-                  p2 = tris[minsurf].p2;
-                  p3 = tris[minsurf].p3;
-                  pn = tris[minsurf].norm;
-                } else {
-                  p1 = lines[minsurf].p1;
-                  p2 = lines[minsurf].p2;
-                  p3 = nullptr;
-                  pn = lines[minsurf].norm;
-                }
-                if (Geometry::moving_hit_off_element(x,xnew,dt-dtremain,dtsurf,
-                                                     p1,p2,p3,pn,
-                                                     fixrigid->xcm[ib],
-                                                     fixrigid->vcm[ib],
-                                                     fixrigid->omega[ib],
-                                                     minparam)) ib2 = ib;
-              }
-            }
-
-            if (ib2 >= 0) {
-              int ib = ib2;
-              if (fixrigid->omega[ib][0] != 0.0 || fixrigid->omega[ib][1] != 0.0 ||
-                  fixrigid->omega[ib][2] != 0.0) {
-                double z0[3],z1[3];
-                Geometry::body_frame_path(x,xnew,dt-dtremain,dtsurf,
-                                          fixrigid->xcm[ib],fixrigid->vcm[ib],
-                                          fixrigid->omega[ib],z0,z1);
-                if (DIM == 2) z0[2] = z1[2] = 0.0;
-                for (m = 0; m < nsurf; m++) {
-                  isurf = csurfs[m];
-                  if ((cflag && isurf == minsurf) || rigidmap[isurf] != ib) continue;
+                double *w = fixrigid->omega[ib];
+                if (w[0] != 0.0 || w[1] != 0.0 || w[2] != 0.0) {
+                  double *p1,*p2,*p3,*pn;
                   if (DIM == 3) {
-                    tri = &tris[isurf];
-                    hitflag = Geometry::
-                      line_tri_moving_exact(x,xnew,dt-dtremain,dtsurf,
-                                            tri->p1,tri->p2,tri->p3,tri->norm,
-                                            fixrigid->xcm[ib],fixrigid->vcm[ib],
-                                            fixrigid->omega[ib],z0,z1,
-                                            xc,nhit,vwallhit,param,side);
+                    p1 = tris[minsurf].p1;
+                    p2 = tris[minsurf].p2;
+                    p3 = tris[minsurf].p3;
+                    pn = tris[minsurf].norm;
                   } else {
-                    line = &lines[isurf];
-                    hitflag = Geometry::
-                      line_line_moving_exact(x,xnew,dt-dtremain,dtsurf,
-                                             line->p1,line->p2,line->norm,
-                                             fixrigid->xcm[ib],fixrigid->vcm[ib],
-                                             fixrigid->omega[ib],z0,z1,
-                                             xc,nhit,vwallhit,param,side);
+                    p1 = lines[minsurf].p1;
+                    p2 = lines[minsurf].p2;
+                    p3 = nullptr;
+                    pn = lines[minsurf].norm;
                   }
-                  if (hitflag && isurf == exclude && param < EPSREHIT)
-                    hitflag = 0;
-                  if (hitflag && param < minparam && side == OUTSIDE) {
-                    cflag = 1;
-                    minmoving = 1;
-                    minbody = ib;
-                    minparam = param;
-                    minside = side;
-                    minsurf = isurf;
-                    minxc[0] = xc[0];
-                    minxc[1] = xc[1];
-                    if (DIM == 3) minxc[2] = xc[2];
-                    minnorm[0] = nhit[0];
-                    minnorm[1] = nhit[1];
-                    minnorm[2] = nhit[2];
-                    minvwall[0] = vwallhit[0];
-                    minvwall[1] = vwallhit[1];
-                    minvwall[2] = vwallhit[2];
-                  }
+                  if (Geometry::moving_hit_off_element(x,xnew,dt-dtremain,dtsurf,
+                                                       p1,p2,p3,pn,
+                                                       fixrigid->xcm[ib],
+                                                       fixrigid->vcm[ib],w,
+                                                       minparam)) offchord = 1;
                 }
+              }
+
+              int others = 0;
+              int bsurf = -1;
+              int bbody = -1;
+              int lastib = -1;
+              double bparam = 2.0;
+              double bxc[3],bnhit[3],bvwall[3],z0[3],z1[3];
+
+              for (m = 0; m < nsurf; m++) {
+                isurf = csurfs[m];
+                int ib = rigidmap[isurf];
+                if (ib < 0) {
+                  others = 1;
+                  continue;
+                }
+                double *w = fixrigid->omega[ib];
+                if (w[0] == 0.0 && w[1] == 0.0 && w[2] == 0.0) {
+                  others = 1;
+                  continue;
+                }
+                if (cflag && isurf == minsurf) continue;
+                if (ib != lastib) {
+                  Geometry::body_frame_path(x,xnew,dt-dtremain,dtsurf,
+                                            fixrigid->xcm[ib],fixrigid->vcm[ib],
+                                            w,z0,z1);
+                  if (DIM == 2) z0[2] = z1[2] = 0.0;
+                  lastib = ib;
+                }
+                if (DIM == 3) {
+                  tri = &tris[isurf];
+                  hitflag = Geometry::
+                    line_tri_moving_exact(x,xnew,dt-dtremain,dtsurf,
+                                          tri->p1,tri->p2,tri->p3,tri->norm,
+                                          fixrigid->xcm[ib],fixrigid->vcm[ib],
+                                          w,z0,z1,
+                                          xc,nhit,vwallhit,param,side);
+                } else {
+                  line = &lines[isurf];
+                  hitflag = Geometry::
+                    line_line_moving_exact(x,xnew,dt-dtremain,dtsurf,
+                                           line->p1,line->p2,line->norm,
+                                           fixrigid->xcm[ib],fixrigid->vcm[ib],
+                                           w,z0,z1,
+                                           xc,nhit,vwallhit,param,side);
+                }
+                if (hitflag && isurf == exclude && param < EPSREHIT)
+                  hitflag = 0;
+                if (hitflag && side == OUTSIDE && param < bparam) {
+                  bparam = param;
+                  bsurf = isurf;
+                  bbody = ib;
+                  bxc[0] = xc[0];
+                  bxc[1] = xc[1];
+                  bxc[2] = xc[2];
+                  bnhit[0] = nhit[0];
+                  bnhit[1] = nhit[1];
+                  bnhit[2] = nhit[2];
+                  bvwall[0] = vwallhit[0];
+                  bvwall[1] = vwallhit[1];
+                  bvwall[2] = vwallhit[2];
+                }
+              }
+
+              if (bsurf >= 0 && (bparam < minparam || (offchord && !others))) {
+                cflag = 1;
+                minmoving = 1;
+                minbody = bbody;
+                minparam = bparam;
+                minside = OUTSIDE;
+                minsurf = bsurf;
+                minxc[0] = bxc[0];
+                minxc[1] = bxc[1];
+                if (DIM == 3) minxc[2] = bxc[2];
+                minnorm[0] = bnhit[0];
+                minnorm[1] = bnhit[1];
+                minnorm[2] = bnhit[2];
+                minvwall[0] = bvwall[0];
+                minvwall[1] = bvwall[1];
+                minvwall[2] = bvwall[2];
               }
             }
 
