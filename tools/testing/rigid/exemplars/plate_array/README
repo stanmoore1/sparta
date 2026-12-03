@@ -1,0 +1,41 @@
+Plate array after Taguchi & Aoki (step 0a of the fix rigid exemplars)
+-------------------------------------------------------------------
+
+An infinite array of flat plates of width D, spaced H = 4D along a 2d
+channel of width L = 4D between diffuse walls at T0 = 273.15 K.  One face
+of each plate is at T0, the other at T1 = 2 T0; the array is free to slide
+along the channel and reaches a terminal speed v* at which the drag of
+its motion balances the radiometric force.  Taguchi & Aoki, Phys. Rev. E
+91, 063007 (2015), tabulate v* from the ES-BGK model (their Table I) and
+the mass flow past a fixed array from ES-BGK and hard-sphere DSMC (Table
+II).  Hard-sphere argon here (ar.hs).
+
+The terminal speed is found two ways that must agree:
+  fixed array  in.plate_array.fixed: the plate is a static surface and the
+               walls translate at uw; the wall speed at which the mean
+               force on the plate vanishes is v*
+  free array   in.plate_array.free: the plate is a free body (fix rigid)
+               with the walls at that speed; it does not drift on average
+               if the two agree, and v* = uw - <V>
+The two differ only in the moving-body machinery (moving-wall collisions
+with recoil, re-cutting, the body update).  In the free runs push-off
+springs from the channel walls (pushbound) hold the plate near the centre
+line, a centring spring in y with no force along the channel; without it
+the plate wanders across the channel by Brownian motion at fnum*T.
+
+Kn = l0/D under two definitions (run_plate_array.py):
+  V  viscosity-matched: l0 = (3/sqrt(pi)) mu0 (2RT0)^(1/2)/p0, the ES-BGK
+     mean free path of Taguchi & Aoki for a gas of viscosity mu0
+  H  hard-sphere: l0 = 1/(sqrt(2) pi d^2 n), as in their DSMC (stage1.py
+     reproduces their Table II mass flows this way)
+
+Scripts (set SPARTA_EXE and SPARTA_MPI, e.g. "mpirun -np 4"):
+  stage1.py         mass flow past a fixed array, both Kn definitions,
+                    against Table II
+  stage2.py Kn map  fixed runs at 0.86 and 1.06 x Table I, then at the
+                    interpolated zero; then the free run
+  stage3.py Kn map  one more fixed run with the walls at the free v*
+  analyze_pilot.py  recomputes everything from the logs: pilot.json, a
+                    table, plate_array_pilot.png
+
+Pilot (Kn = 0.5, 0.2, 0.1 under both definitions) on 4 ranks: about 6 h.

@@ -1,0 +1,60 @@
+# Step 0a pilot: an infinite array of flat plates in a 2d channel, one
+#   face of each plate heated, after Taguchi & Aoki, PRE 91, 063007 (2015).
+#
+# One period H = 4D of the array, periodic in x, between diffuse channel
+#   walls at y = +-L/2 (L = 4D) at T0 that translate at uw along +x.
+#   The plate (width D, thickness D/100) has its left face and edges at
+#   T0 and its right face at T1.  Hard-sphere argon.
+#
+#   in.plate_array.free:  the plate is a free body (fix rigid)
+#   in.plate_array.fixed: the plate is fixed; the mean force on it
+#                         vanishes at uw = v*
+#
+# Common setup; in.plate_array.fixed and in.plate_array.free include it.
+# All parameters are set by run_plate_array.py.
+
+variable            seed   index 12345
+variable            nrho   index 1.0e22
+variable            fnum   index 1.0e12
+variable            ncell  index 80
+variable            dt     index 1.0e-8
+variable            uw     index 0.0
+variable            vs     index 0.0
+variable            T1     index 546.3
+variable            M      index 1.0e-7
+variable            nsteps index 1000
+variable            nout   index 10
+
+seed                ${seed}
+dimension           2
+boundary            p s p
+create_box          -2.0e-3 2.0e-3 -2.0e-3 2.0e-3 -0.5 0.5
+create_grid         ${ncell} ${ncell} 1
+balance_grid        rcb cell
+
+global              nrho ${nrho} fnum ${fnum}
+species             ar.species Ar
+mixture             ar Ar vstream ${vs} 0 0 temp 273.15
+collide             vss ar ar.hs
+
+surf_collide        wall diffuse 273.15 1.0 translate ${uw} 0 0
+bound_modify        ylo yhi collide wall
+
+read_surf           data.plate_array group plate
+group               hot surf id 2
+group               cold surf id 1 3 4
+surf_collide        cold diffuse 273.15 1.0
+surf_collide        hot diffuse ${T1} 1.0
+surf_modify         cold collide cold
+surf_modify         hot collide hot
+
+create_particles    ar n 0
+timestep            ${dt}
+
+compute             vxm reduce ave vx
+compute             fs surf all ar fx fy
+compute             fx reduce sum c_fs[1]
+compute             fy reduce sum c_fs[2]
+fix                 fa ave/time 1 ${nout} ${nout} c_fx c_fy c_vxm
+stats               ${nout}
+stats_modify        format float %20.12e

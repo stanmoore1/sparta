@@ -1,0 +1,4 @@
+# Fixed array: walls at uw, mean force on the plate (f_fa[1]).
+include             in.plate_array.setup
+stats_style         step np cpu f_fa[1] f_fa[2] f_fa[3]
+run                 ${nsteps}

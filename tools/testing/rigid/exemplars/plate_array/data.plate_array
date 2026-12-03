@@ -1,0 +1,18 @@
+plate D = 1 mm (y) x D/100 (x) at the origin; clockwise, normals out; line 2 = right (hot) face, 4 = left (cold) face
+
+4 points
+4 lines
+
+Points
+
+1 -0.5e-5 -0.5e-3
+2  0.5e-5 -0.5e-3
+3  0.5e-5  0.5e-3
+4 -0.5e-5  0.5e-3
+
+Lines
+
+1 2 1
+2 3 2
+3 4 3
+4 1 4

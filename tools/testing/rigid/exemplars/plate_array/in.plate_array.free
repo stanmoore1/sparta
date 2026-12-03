@@ -1,0 +1,33 @@
+# Free array.  The plate translates freely along the channel (x).
+#
+# Across the channel (y) it is held near the centre line by the push-off
+#   springs of the channel walls (pushbound): with a cutoff of 1.6 mm the
+#   corner points, 1.5 mm from each wall when centred, are always inside
+#   the cutoff of both walls, so the springs cancel on the centre line and
+#   act as a centring spring of stiffness 8k in y, with no force in x.
+#   Without it the plate wanders across the channel by Brownian motion at
+#   the effective temperature fnum*T.  Its large moments of inertia keep
+#   it from turning.
+#
+# A body may not cross a periodic boundary, so the run is made in a frame
+#   close to the plate's: the walls move at uw, the wall speed at which
+#   the mean force on a fixed array vanishes (in.plate_array.fixed).  If
+#   the free and fixed calculations agree, the plate does not drift on
+#   average.  The terminal speed relative to the walls is v* = uw - <V>,
+#   averaged after a start-up of nskip steps.
+
+variable            kpush  index 1.0
+variable            nskip  index 10000
+
+include             in.plate_array.setup
+
+global              rigid yes
+fix                 1 rigid plate single body mass ${M} com 0 0 0 &
+                    vcom 0 0 0 moi 1.0e3 1.0e3 1.0e3 0 0 0 angmom 0 0 0 &
+                    push ${kpush} 1.6e-3 pushbound yes
+
+stats_style         step np cpu f_fa[1] f_fa[2] f_fa[3] f_1 f_1[1] f_1[2] &
+                    f_1[4] f_1[5] f_1[15] f_1[21]
+
+run                 ${nskip}
+run                 ${nsteps}
