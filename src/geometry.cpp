@@ -28,6 +28,7 @@
 #define EPSREFINE 1.0e-15   // converged hit-fraction Newton step
 #define MAXREFINE 10        // iteration cap for the same
 #define MAXREENTRY 60       // iteration cap for a curved-path re-entry
+#define EXACTSAFE 4.0       // safety factor on the chord-path departure bound
 #define EPSFRAC 1.0e-6      // max inside-test tolerance, fraction of edge
 #define EPSROUND 1.0e-13    // round-off of the inside test, per coord size
 
@@ -1240,6 +1241,181 @@ static bool moving_reentry(double *start, double *stop,
 }
 
 /* ----------------------------------------------------------------------
+   distance by which in-plane point Y lies outside a body element:
+     the segment v0-v1 in 2d (v2 = NULL), the triangle v0-v1-v2 with
+     outward normal NORM in 3d
+   <= 0 if Y is within the element; for a triangle the largest distance
+     outside any of its edge lines, a lower bound on the true distance
+------------------------------------------------------------------------- */
+
+static double element_outside(double *y, double *v0, double *v1, double *v2,
+                              double *norm)
+{
+  double e[3],d[3],c[3];
+
+  if (v2 == nullptr) {
+    MathExtra::sub3(v1,v0,e);
+    MathExtra::sub3(y,v0,d);
+    double len2 = MathExtra::lensq3(e);
+    double s = MathExtra::dot3(d,e);
+    return MAX(-s,s-len2) / sqrt(len2);
+  }
+
+  double *a[3] = {v0,v1,v2};
+  double out = -1.0e300;
+  for (int k = 0; k < 3; k++) {
+    MathExtra::sub3(a[(k+1)%3],a[k],e);
+    MathExtra::sub3(y,a[k],d);
+    MathExtra::cross3(e,d,c);
+    double dk = -MathExtra::dot3(c,norm) / MathExtra::len3(e);
+    out = MAX(out,dk);
+  }
+  return out;
+}
+
+/* ----------------------------------------------------------------------
+   whether in-plane point Y lies within a body element, with the
+     tolerance of the static line_line_intersect() / line_tri_intersect()
+------------------------------------------------------------------------- */
+
+static bool element_contains(double *y, double *v0, double *v1, double *v2,
+                             double *norm)
+{
+  double e[3],d[3],c[3];
+
+  if (v2 == nullptr) {
+    MathExtra::sub3(v1,v0,e);
+    double tol = inside_tol(MathExtra::lensq3(e),y,v0,v1,NULL);
+    MathExtra::sub3(y,v0,d);
+    if (MathExtra::dot3(e,d) < -tol) return false;
+    MathExtra::sub3(y,v1,d);
+    if (MathExtra::dot3(e,d) > tol) return false;
+    return true;
+  }
+
+  double *a[3] = {v0,v1,v2};
+  for (int k = 0; k < 3; k++) {
+    MathExtra::sub3(a[(k+1)%3],a[k],e);
+    MathExtra::sub3(y,a[k],d);
+    MathExtra::cross3(e,d,c);
+    if (MathExtra::dot3(c,norm) <
+        -inside_tol(MathExtra::lensq3(e),y,v0,v1,v2)) return false;
+  }
+  return true;
+}
+
+/* ----------------------------------------------------------------------
+   test one element of a rotating body (the segment v0-v1 in 2d with
+     v2 = NULL, the triangle v0-v1-v2 in 3d) for a single crossing of its
+     plane by the exact mapped path of a particle, within the element
+   an element whose chord crossing lies outside it is tested only if it
+     can lie within it on the exact path: refine_moving_param() moves the
+     crossing by at most dev*(1 + |y1-y0|/|f1-f0|) in the plane of the
+     element, dev = the bound on the departure of the chord from the
+     exact path, here with a safety factor EXACTSAFE
+   a path which crosses the plane twice within the step (f0 and f1 of
+     the same sign) is not found here; the chord test and
+     moving_reentry() handle those as before
+   return TRUE if hit, with param (fraction of the path, on the exact
+     path) and side as from the static tests
+------------------------------------------------------------------------- */
+
+static bool moving_element_hit(double *start, double *stop,
+                               double t0, double tsub,
+                               double *v0, double *v1, double *v2,
+                               double *norm,
+                               double *xcm0, double *vcm, double *omega,
+                               double *y0, double *y1,
+                               double &param, int &side)
+{
+  double delta[3],s2s[3],yc[3],x[3],y[3],u[3];
+
+  MathExtra::sub3(y0,v0,delta);
+  double f0 = MathExtra::dot3(norm,delta);
+  MathExtra::sub3(y1,v0,delta);
+  double f1 = MathExtra::dot3(norm,delta);
+
+  if (f0 < 0.0 && f1 < 0.0) return false;
+  if (f0 > 0.0 && f1 > 0.0) return false;
+  if (f0 == 0.0 && f1 == 0.0) return false;
+
+  // crossing of the plane by the chord, as the static tests compute it
+
+  MathExtra::sub3(v0,y0,delta);
+  MathExtra::sub3(y1,y0,s2s);
+  param = MathExtra::dot3(norm,delta) / MathExtra::dot3(norm,s2s);
+  param = MAX(param,0.0);
+  param = MIN(param,1.0);
+  yc[0] = y0[0] + param*s2s[0];
+  yc[1] = y0[1] + param*s2s[1];
+  yc[2] = y0[2] + param*s2s[2];
+
+  if (!element_contains(yc,v0,v1,v2,norm)) {
+    double out = element_outside(yc,v0,v1,v2,norm);
+    double ang = MathExtra::len3(omega)*tsub;
+    u[0] = (stop[0]-start[0])/tsub - vcm[0];
+    u[1] = (stop[1]-start[1])/tsub - vcm[1];
+    u[2] = (stop[2]-start[2])/tsub - vcm[2];
+    double len = MathExtra::len3(s2s);
+    MathExtra::sub3(y0,xcm0,delta);
+    double dist = MathExtra::len3(delta);
+    MathExtra::sub3(y1,xcm0,delta);
+    dist = MAX(dist,MathExtra::len3(delta)) + 0.5*len;
+    double dev = 0.125*ang*ang*dist + 0.25*ang*MathExtra::len3(u)*tsub;
+    double margin = EXACTSAFE*dev*(1.0 + len/fabs(f1-f0));
+    if (out > margin) return false;
+  }
+
+  // crossing on the exact path, and whether it lies within the element
+
+  refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,
+                      y0,y1,param);
+  x[0] = start[0] + param*(stop[0]-start[0]);
+  x[1] = start[1] + param*(stop[1]-start[1]);
+  x[2] = start[2] + param*(stop[2]-start[2]);
+  body_frame_point(x,t0+param*tsub,xcm0,vcm,omega,y);
+  if (v2 == nullptr) y[2] = 0.0;
+  if (!element_contains(y,v0,v1,v2,norm)) return false;
+
+  if (f0 < 0.0) side = INSIDE;
+  else if (f0 > 0.0) side = OUTSIDE;
+  else if (f1 > 0.0) side = ONSURF2OUT;
+  else side = ONSURF2IN;
+
+  return true;
+}
+
+/* ----------------------------------------------------------------------
+   hit point, normal at the hit and wall velocity at the hit point for a
+     hit at fraction PARAM of the path, as line_*_moving_intersect()
+------------------------------------------------------------------------- */
+
+static void moving_hit_state(double *start, double *stop,
+                             double t0, double tsub, int dim, double *norm,
+                             double *xcm0, double *vcm, double *omega,
+                             double param,
+                             double *point, double *nhit, double *vwall)
+{
+  double thit = t0 + param*tsub;
+  point[0] = start[0] + param*(stop[0]-start[0]);
+  point[1] = start[1] + param*(stop[1]-start[1]);
+  if (dim == 3) point[2] = start[2] + param*(stop[2]-start[2]);
+  else point[2] = 0.0;
+
+  space_frame_vector(norm,thit,omega,nhit);
+
+  double xcmt[3],delta[3];
+  xcmt[0] = xcm0[0] + vcm[0]*thit;
+  xcmt[1] = xcm0[1] + vcm[1]*thit;
+  xcmt[2] = xcm0[2] + vcm[2]*thit;
+  MathExtra::sub3(point,xcmt,delta);
+  MathExtra::cross3(omega,delta,vwall);
+  vwall[0] += vcm[0];
+  vwall[1] += vcm[1];
+  vwall[2] += vcm[2];
+}
+
+/* ----------------------------------------------------------------------
    detect intersection between the path of a moving particle and
      a line segment which is part of a moving rigid body
    start,stop = particle path endpoints at times T0 and T0+TSUB
@@ -1899,6 +2075,82 @@ bool line_tri_moving_intersect(double *start, double *stop,
   vwall[1] += vcm[1];
   vwall[2] += vcm[2];
 
+  return true;
+}
+
+/* ----------------------------------------------------------------------
+   whether the hit of a rotating body element at fraction PARAM of a
+     particle path, found by line_*_moving_intersect(), lies off the
+     element on the exact mapped path
+   the chord test picks the element and refine_moving_param() moves the
+     crossing onto the exact path, by up to the chord's departure from
+     it; within that distance of an edge this can carry the crossing off
+     the element.  beyond a convex edge the point is just outside the
+     body, a near miss the chord resolves conservatively, but beyond a
+     reflex edge (an element that folds up over its neighbor) it lies
+     inside the body, behind the neighbor, and a particle reflected from
+     there ends the step inside the body: about once per 1e10
+     particle-steps around a nm-sized faceted sphere with 300 reflex
+     edges spinning at 0.06 radian per step
+   the caller then looks for an earlier entry through another element of
+     the body with line_*_moving_exact()
+   v2 = NULL for a 2d line segment
+------------------------------------------------------------------------- */
+
+bool moving_hit_off_element(double *start, double *stop,
+                            double t0, double tsub,
+                            double *v0, double *v1, double *v2,
+                            double *norm,
+                            double *xcm0, double *vcm, double *omega,
+                            double param)
+{
+  if (tsub == 0.0) return false;
+  if (omega[0] == 0.0 && omega[1] == 0.0 && omega[2] == 0.0) return false;
+
+  double x[3],y[3];
+  x[0] = start[0] + param*(stop[0]-start[0]);
+  x[1] = start[1] + param*(stop[1]-start[1]);
+  x[2] = start[2] + param*(stop[2]-start[2]);
+  body_frame_point(x,t0+param*tsub,xcm0,vcm,omega,y);
+  if (v2 == nullptr) y[2] = 0.0;
+  return !element_contains(y,v0,v1,v2,norm);
+}
+
+/* ----------------------------------------------------------------------
+   exact-path counterparts of line_line_moving_intersect() and
+     line_tri_moving_intersect() for a rotating body: a hit only where
+     the exact mapped path crosses the plane once within the step and
+     the crossing lies within the element (moving_element_hit())
+   same args and return values, without reentry
+------------------------------------------------------------------------- */
+
+bool line_line_moving_exact(double *start, double *stop,
+                            double t0, double tsub,
+                            double *v0, double *v1, double *norm,
+                            double *xcm0, double *vcm, double *omega,
+                            double *y0, double *y1,
+                            double *point, double *nhit, double *vwall,
+                            double &param, int &side)
+{
+  if (!moving_element_hit(start,stop,t0,tsub,v0,v1,nullptr,norm,
+                          xcm0,vcm,omega,y0,y1,param,side)) return false;
+  moving_hit_state(start,stop,t0,tsub,2,norm,xcm0,vcm,omega,param,
+                   point,nhit,vwall);
+  return true;
+}
+
+bool line_tri_moving_exact(double *start, double *stop,
+                           double t0, double tsub,
+                           double *v0, double *v1, double *v2, double *norm,
+                           double *xcm0, double *vcm, double *omega,
+                           double *y0, double *y1,
+                           double *point, double *nhit, double *vwall,
+                           double &param, int &side)
+{
+  if (!moving_element_hit(start,stop,t0,tsub,v0,v1,v2,norm,
+                          xcm0,vcm,omega,y0,y1,param,side)) return false;
+  moving_hit_state(start,stop,t0,tsub,3,norm,xcm0,vcm,omega,param,
+                   point,nhit,vwall);
   return true;
 }
 

@@ -1,0 +1,46 @@
+# REGRESSION: no particle may leak into a spinning body at reflex edges
+#
+# data.sphere (unit sphere, 1200 triangles from a subdivided cube) has 300
+#   reflex edges, where a quad of the cube was split along the diagonal
+#   that folds inward.  Spinning at 0.08 rad per step in a collisionless
+#   gas, as in.test.spinleak3d does for a cube.  Two leaks, both from the
+#   chord through the mapped path endpoints standing in for the curved
+#   path seen from the rotating body:
+#   - the crossing of the element the chord picked, moved onto the exact
+#     path, lay off that element beyond a reflex edge, i.e. inside the
+#     body behind the neighbor that folds up over it, and the particle
+#     reflected from there ended the step inside the body
+#   - a particle just reflected, whose path curved back through a
+#     neighbor of the element it left, crossed that neighbor where the
+#     chord from its start on the surface did not
+#   Both are caught by a second pass on the exact path (Update::move()).
+#   Before it this deck lost about 5 particles in 1500 steps.
+
+seed                12345
+variable            dist index 0
+if "${dist} == 1" then "global surfs explicit/distributed"
+
+dimension           3
+boundary            p p p
+create_box          0 4 0 4 0 4
+create_grid         16 16 16
+
+global              nrho 1.0e18 fnum 1.0e15
+species             air.species N
+mixture             air N vstream 0 0 0 temp 300.0
+
+read_surf           data.sphere group body rotate 30 1 1 0 trans 2.03 1.97 2.01
+surf_collide        1 diffuse 300.0 1.0
+surf_modify         all collide 1
+
+create_particles    air n 0
+timestep            4.0e-4
+
+global              rigid yes
+fix                 1 rigid body single body &
+                    mass 1.0e6 com 2.03 1.97 2.01 vcom 0 0 0 &
+                    moi 1.0e6 1.0e6 1.0e6 0 0 0 angmom 1.6e8 0 1.2e8
+
+stats               100
+stats_style         step np f_1
+run                 1500

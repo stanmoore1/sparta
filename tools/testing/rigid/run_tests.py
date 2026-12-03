@@ -391,6 +391,10 @@ def test_spinleak3d(exe_cmd):
     return spin_leak(exe_cmd, "in.test.spinleak3d")
 
 
+def test_reflexleak(exe_cmd):
+    return spin_leak(exe_cmd, "in.test.reflexleak")
+
+
 def test_tumbleleak(exe_cmd):
     return spin_leak(exe_cmd, "in.test.tumbleleak")
 
@@ -2396,6 +2400,7 @@ TESTS = [
     ("missingid", test_missingid),
     ("tinysurf", test_tinysurf),
     ("insideray", test_insideray),
+    ("reflexleak", test_reflexleak),
 ]
 
 # tests whose decks support -var dist 1 (global surfs explicit/distributed)
@@ -2406,7 +2411,7 @@ TESTS = [
 
 DIST_TESTS = {"ballistic", "force", "rotation", "bounce", "restitution",
               "momentum",
-              "overrun", "spinleak", "spinleak3d", "tumbleleak",
+              "overrun", "spinleak", "spinleak3d", "tumbleleak", "reflexleak",
               "remap", "multiremap", "transplane", "staticdist",
               "staticdist3d",
               "splitcell", "gridchange", "exitbox", "twobody", "pushpair",

@@ -26,6 +26,7 @@
 #define EPSREFINE 1.0e-15   // same as Geometry
 #define MAXREFINE 10        // same as Geometry
 #define MAXREENTRY 60       // same as Geometry
+#define EXACTSAFE 4.0       // same as Geometry
 #define EPSFRAC 1.0e-6      // same as Geometry
 #define EPSROUND 1.0e-13    // same as Geometry
 
@@ -1970,6 +1971,152 @@ bool moving_reentry(const double *start, const double *stop,
 }
 
 /* ----------------------------------------------------------------------
+   same as the static helpers element_outside(), element_contains(),
+     moving_element_hit() and moving_hit_state() of Geometry, where the
+     exact-path test of a rotating body element is derived
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+double element_outside(double *y, double *v0, double *v1, double *v2,
+                       double *norm)
+{
+  double e[3],d[3],c[3];
+
+  if (v2 == nullptr) {
+    MathExtraKokkos::sub3(v1,v0,e);
+    MathExtraKokkos::sub3(y,v0,d);
+    double len2 = MathExtraKokkos::lensq3(e);
+    double s = MathExtraKokkos::dot3(d,e);
+    return MAX(-s,s-len2) / sqrt(len2);
+  }
+
+  double *a[3] = {v0,v1,v2};
+  double out = -1.0e300;
+  for (int k = 0; k < 3; k++) {
+    MathExtraKokkos::sub3(a[(k+1)%3],a[k],e);
+    MathExtraKokkos::sub3(y,a[k],d);
+    MathExtraKokkos::cross3(e,d,c);
+    double dk = -MathExtraKokkos::dot3(c,norm) / MathExtraKokkos::len3(e);
+    out = MAX(out,dk);
+  }
+  return out;
+}
+
+KOKKOS_INLINE_FUNCTION
+bool element_contains(double *y, double *v0, double *v1, double *v2,
+                      double *norm)
+{
+  double e[3],d[3],c[3];
+
+  if (v2 == nullptr) {
+    MathExtraKokkos::sub3(v1,v0,e);
+    double tol = inside_tol(MathExtraKokkos::lensq3(e),y,v0,v1,nullptr);
+    MathExtraKokkos::sub3(y,v0,d);
+    if (MathExtraKokkos::dot3(e,d) < -tol) return false;
+    MathExtraKokkos::sub3(y,v1,d);
+    if (MathExtraKokkos::dot3(e,d) > tol) return false;
+    return true;
+  }
+
+  double *a[3] = {v0,v1,v2};
+  for (int k = 0; k < 3; k++) {
+    MathExtraKokkos::sub3(a[(k+1)%3],a[k],e);
+    MathExtraKokkos::sub3(y,a[k],d);
+    MathExtraKokkos::cross3(e,d,c);
+    if (MathExtraKokkos::dot3(c,norm) <
+        -inside_tol(MathExtraKokkos::lensq3(e),y,v0,v1,v2)) return false;
+  }
+  return true;
+}
+
+KOKKOS_INLINE_FUNCTION
+bool moving_element_hit(double *start, double *stop,
+                        double t0, double tsub,
+                        double *v0, double *v1, double *v2, double *norm,
+                        const double *xcm0, const double *vcm,
+                        const double *omega,
+                        double *y0, double *y1, double &param, int &side)
+{
+  double delta[3],s2s[3],yc[3],x[3],y[3],u[3];
+
+  MathExtraKokkos::sub3(y0,v0,delta);
+  double f0 = MathExtraKokkos::dot3(norm,delta);
+  MathExtraKokkos::sub3(y1,v0,delta);
+  double f1 = MathExtraKokkos::dot3(norm,delta);
+
+  if (f0 < 0.0 && f1 < 0.0) return false;
+  if (f0 > 0.0 && f1 > 0.0) return false;
+  if (f0 == 0.0 && f1 == 0.0) return false;
+
+  MathExtraKokkos::sub3(v0,y0,delta);
+  MathExtraKokkos::sub3(y1,y0,s2s);
+  param = MathExtraKokkos::dot3(norm,delta) / MathExtraKokkos::dot3(norm,s2s);
+  param = MAX(param,0.0);
+  param = MIN(param,1.0);
+  yc[0] = y0[0] + param*s2s[0];
+  yc[1] = y0[1] + param*s2s[1];
+  yc[2] = y0[2] + param*s2s[2];
+
+  if (!element_contains(yc,v0,v1,v2,norm)) {
+    double out = element_outside(yc,v0,v1,v2,norm);
+    double ang = MathExtraKokkos::len3(omega)*tsub;
+    u[0] = (stop[0]-start[0])/tsub - vcm[0];
+    u[1] = (stop[1]-start[1])/tsub - vcm[1];
+    u[2] = (stop[2]-start[2])/tsub - vcm[2];
+    double len = MathExtraKokkos::len3(s2s);
+    MathExtraKokkos::sub3(y0,xcm0,delta);
+    double dist = MathExtraKokkos::len3(delta);
+    MathExtraKokkos::sub3(y1,xcm0,delta);
+    dist = MAX(dist,MathExtraKokkos::len3(delta)) + 0.5*len;
+    double dev = 0.125*ang*ang*dist + 0.25*ang*MathExtraKokkos::len3(u)*tsub;
+    double margin = EXACTSAFE*dev*(1.0 + len/fabs(f1-f0));
+    if (out > margin) return false;
+  }
+
+  refine_moving_param(start,stop,t0,tsub,v0,norm,xcm0,vcm,omega,
+                      y0,y1,param);
+  x[0] = start[0] + param*(stop[0]-start[0]);
+  x[1] = start[1] + param*(stop[1]-start[1]);
+  x[2] = start[2] + param*(stop[2]-start[2]);
+  body_frame_point(x,t0+param*tsub,xcm0,vcm,omega,y);
+  if (v2 == nullptr) y[2] = 0.0;
+  if (!element_contains(y,v0,v1,v2,norm)) return false;
+
+  if (f0 < 0.0) side = INSIDE;
+  else if (f0 > 0.0) side = OUTSIDE;
+  else if (f1 > 0.0) side = ONSURF2OUT;
+  else side = ONSURF2IN;
+
+  return true;
+}
+
+KOKKOS_INLINE_FUNCTION
+void moving_hit_state(double *start, double *stop,
+                      double t0, double tsub, int dim, double *norm,
+                      const double *xcm0, const double *vcm,
+                      const double *omega, double param,
+                      double *point, double *nhit, double *vwall)
+{
+  double thit = t0 + param*tsub;
+  point[0] = start[0] + param*(stop[0]-start[0]);
+  point[1] = start[1] + param*(stop[1]-start[1]);
+  if (dim == 3) point[2] = start[2] + param*(stop[2]-start[2]);
+  else point[2] = 0.0;
+
+  space_frame_vector(norm,thit,omega,nhit);
+
+  double xcmt[3],delta[3];
+  xcmt[0] = xcm0[0] + vcm[0]*thit;
+  xcmt[1] = xcm0[1] + vcm[1]*thit;
+  xcmt[2] = xcm0[2] + vcm[2]*thit;
+  MathExtraKokkos::sub3(point,xcmt,delta);
+  MathExtraKokkos::cross3(omega,delta,vwall);
+  vwall[0] += vcm[0];
+  vwall[1] += vcm[1];
+  vwall[2] += vcm[2];
+}
+
+/* ----------------------------------------------------------------------
    detect intersection between the path of a moving particle and
      a line segment which is part of a moving rigid body
    same args and semantics as Geometry::line_line_moving_intersect()
@@ -2087,6 +2234,64 @@ bool line_tri_moving_intersect(double *start, double *stop,
   vwall[1] += vcm[1];
   vwall[2] += vcm[2];
 
+  return true;
+}
+
+/* ----------------------------------------------------------------------
+   same args and semantics as Geometry::moving_hit_off_element(),
+     Geometry::line_line_moving_exact() and Geometry::line_tri_moving_exact()
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+bool moving_hit_off_element(double *start, double *stop,
+                            double t0, double tsub,
+                            double *v0, double *v1, double *v2, double *norm,
+                            const double *xcm0, const double *vcm,
+                            const double *omega, double param)
+{
+  if (tsub == 0.0) return false;
+  if (omega[0] == 0.0 && omega[1] == 0.0 && omega[2] == 0.0) return false;
+
+  double x[3],y[3];
+  x[0] = start[0] + param*(stop[0]-start[0]);
+  x[1] = start[1] + param*(stop[1]-start[1]);
+  x[2] = start[2] + param*(stop[2]-start[2]);
+  body_frame_point(x,t0+param*tsub,xcm0,vcm,omega,y);
+  if (v2 == nullptr) y[2] = 0.0;
+  return !element_contains(y,v0,v1,v2,norm);
+}
+
+KOKKOS_INLINE_FUNCTION
+bool line_line_moving_exact(double *start, double *stop,
+                            double t0, double tsub,
+                            double *v0, double *v1, double *norm,
+                            const double *xcm0, const double *vcm,
+                            const double *omega,
+                            double *y0, double *y1,
+                            double *point, double *nhit, double *vwall,
+                            double &param, int &side)
+{
+  if (!moving_element_hit(start,stop,t0,tsub,v0,v1,nullptr,norm,
+                          xcm0,vcm,omega,y0,y1,param,side)) return false;
+  moving_hit_state(start,stop,t0,tsub,2,norm,xcm0,vcm,omega,param,
+                   point,nhit,vwall);
+  return true;
+}
+
+KOKKOS_INLINE_FUNCTION
+bool line_tri_moving_exact(double *start, double *stop,
+                           double t0, double tsub,
+                           double *v0, double *v1, double *v2, double *norm,
+                           const double *xcm0, const double *vcm,
+                           const double *omega,
+                           double *y0, double *y1,
+                           double *point, double *nhit, double *vwall,
+                           double &param, int &side)
+{
+  if (!moving_element_hit(start,stop,t0,tsub,v0,v1,v2,norm,
+                          xcm0,vcm,omega,y0,y1,param,side)) return false;
+  moving_hit_state(start,stop,t0,tsub,3,norm,xcm0,vcm,omega,param,
+                   point,nhit,vwall);
   return true;
 }
 

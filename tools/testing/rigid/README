@@ -192,6 +192,16 @@ tinysurf      free-molecular force on a held cube (3d) and square (2d)
               line/triangle intersection used an absolute tolerance
               that accepted crossings ~100 nm outside such elements
               (force 1.96x in 3d, 1.20x in 2d)
+reflexleak    the 1200-triangle sphere of data.sphere, which has 300
+              reflex edges (quads of a subdivided cube split along the
+              inward diagonal), spinning at 0.08 rad/step in resting
+              gas: no particle may be deleted.  The chord test's hit,
+              moved onto the exact path, could lie just beyond a reflex
+              edge, inside the body, and a re-emitted particle curving
+              back could cross the neighbor of the element it left where
+              the chord from the hit point did not; a second pass on the
+              exact path (Update::move()) catches both.  5 were lost
+              before
 insideray     one particle outside a held nm-scale cube (3d) or square
               (2d), inside its bounding box, whose inside-test ray
               passes 1e-8 edge lengths from an edge (3d) or corner (2d)
@@ -279,16 +289,3 @@ as well as on one, since only then are static surfs stored as ghost
 surfs on some procs.
 
 Exit code = number of failed tests.
-
-Known open issue: particles can still leak into a fast-spinning faceted
-body at a reflex (concave) edge.  A particle diffusely re-emitted by one
-element within ~0.01 nm of an edge it shares with an element that folds
-up over it, slowly (a few % of its speed normal to the wall), can cross
-the folded element during the rest of the step without either element's
-moving-surface test catching it, and is deleted at the end of the step
-as inside the body (winding number 1, so not a parity error).  Seen
-about once per 1e10 particle-steps for a 10 nm sphere with 300 reflex
-edges (data.sphere) spinning at 0.06 rad per step in argon at 1 atm
-(exemplars/brownian_wall, fnum 10, release from rest, seed 1025: step
-923, particle 401609586).  Convex meshes (data.sphere_hull) have no
-reflex edges.

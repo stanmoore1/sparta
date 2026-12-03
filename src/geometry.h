@@ -65,6 +65,19 @@ namespace Geometry {
                                  double *, double *, int,
                                  double *, double *, double *,
                                  double &param, int &);
+  bool moving_hit_off_element(double *, double *, double, double,
+                              double *, double *, double *, double *,
+                              double *, double *, double *, double);
+  bool line_line_moving_exact(double *, double *, double, double,
+                              double *, double *, double *,
+                              double *, double *, double *,
+                              double *, double *,
+                              double *, double *, double *, double &, int &);
+  bool line_tri_moving_exact(double *, double *, double, double,
+                             double *, double *, double *, double *,
+                             double *, double *, double *,
+                             double *, double *,
+                             double *, double *, double *, double &, int &);
   void rigid_recoil(int, double, double, double *, double *, double *, double *,
                     double *, double, double *, double *,
                     double, double *);
