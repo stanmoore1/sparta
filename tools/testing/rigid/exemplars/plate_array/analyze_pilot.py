@@ -19,7 +19,9 @@ means of the force (too large, because the force is anticorrelated over
 the momentum-relaxation time of the channel; long blocks agree with the
 theory) and the integrated autocorrelation time of V (too small, because
 the friction of the plate against the nearby gas exceeds its friction
-against the walls, and the slow tail is lost in the noise)."""
+against the walls, and the slow tail is lost in the noise).  With three or
+more free runs of a case the error of their mean is also taken from their
+scatter, and the larger of that and the theory is used."""
 import glob, json, math, re, sys
 import numpy as np
 import matplotlib
@@ -143,6 +145,18 @@ for jf in sorted(glob.glob("stage2_*.json")):
     vfree = sum(q["vfree"] * q["T"] for q in runs) / Ttot
     verr = math.sqrt(2 * fkT / (zeta0 * Ttot))
     verr_acf = math.sqrt(sum((q["err_acf"] * q["T"]) ** 2 for q in runs)) / Ttot
+    # scatter of the free runs about their mean, against the FDT errors;
+    # with three or more runs, also the error of the mean from the scatter
+    vs = np.array([q["vfree"] for q in runs])
+    ws = np.array([q["T"] for q in runs])
+    ef = np.array([q["err_fdt"] for q in runs])
+    run_chi2 = float((((vs - vfree) / ef) ** 2).sum())
+    verr_sc = (math.sqrt(float((ws * (vs - vfree) ** 2).sum()) / ws.sum()
+                         / (len(runs) - 1) * (ws ** 2).sum() / ws.sum() ** 2
+                         * len(runs)) if len(runs) >= 3 else None)
+    verr_fdt = verr
+    if verr_sc:                           # the larger of the two
+        verr = max(verr, verr_sc)
     # fixed-array force interpolated to the free terminal speed
     Ff = a + b * (vfree - v0)
     Fe = math.sqrt(np.array([1, vfree - v0]) @ cov @ np.array([1, vfree - v0]))
@@ -153,7 +167,10 @@ for jf in sorted(glob.glob("stage2_*.json")):
                 "fixed": vfix / c2, "fixed_err": efix / c2,
                 "fixed_err_blocks": efix_blk / c2,
                 "free": vfree / c2, "free_err": verr / c2,
+                "free_err_fdt": verr_fdt / c2,
                 "free_err_acf": verr_acf / c2,
+                "free_err_scatter": verr_sc / c2 if verr_sc else None,
+                "run_chi2": run_chi2, "run_dof": len(runs) - 1,
                 "diff_sigma": (vfree - vfix) / math.hypot(verr, efix),
                 "F_at_free": Ff, "F_at_free_err": Fe, "fit_chi2": chi2,
                 "fit_dof": len(pts) - 2, "zeta0": zeta0,
@@ -175,6 +192,14 @@ chi = sum(o["diff_sigma"] ** 2 for o in out)
 print("sum of squared free-fixed deviations: %.2f for %d cases" % (chi, len(out)))
 print("fixed-array fits: chi2 %.2f for %d degrees of freedom" % (
     sum(o["fit_chi2"] for o in out), sum(o["fit_dof"] for o in out)))
+print("scatter of free runs about their means (FDT errors): chi2 %.2f for %d "
+      "degrees of freedom" % (sum(o["run_chi2"] for o in out),
+                              sum(o["run_dof"] for o in out)))
+for o in out:
+    if o["free_err_scatter"]:
+        print("  %g%s: %d free runs, error of the mean from their scatter %.3f, "
+              "FDT %.3f" % (o["Kn"], o["map"], len(o["free_runs"]),
+                            o["free_err_scatter"], o["free_err_fdt"]))
 for o in sorted(out, key=lambda o: o["KnH"]):
     print("  l_HS/D %.4f: errors fixed %.3f (blocks %.3f), free %.3f (acf %.3f); "
           "M<V'^2>/(F_num k T0) %s; free runs %d" % (
@@ -247,7 +272,10 @@ fig.savefig("plate_array_pilot.png", dpi=150)
 with open("pilot_table.tex", "w") as f:
     for o in sorted(out, key=lambda o: o["KnH"]):
         e = lambda v: "%.3f" % v if v else "---"
-        f.write("%.4g & %.3g & %s & %s & $%.3f\\pm%.3f$ & $%.3f\\pm%.3f$ & "
-                "$%+.1f$\\\\\n" % (o["KnH"], o["KnH"] * VFAC, e(o["ES_at_KnH"]),
+        f.write("%s & %.3g & %s & %s & $%.3f\\pm%.3f$ & $%.3f\\pm%.3f$ & "
+                "$%s$\\\\\n" % (("%.4f" % o["KnH"]).rstrip("0").rstrip("."),
+                                   o["KnH"] * VFAC, e(o["ES_at_KnH"]),
                                    e(o["ES_visc"]), o["free"], o["free_err"],
-                                   o["fixed"], o["fixed_err"], o["diff_sigma"]))
+                                   o["fixed"], o["fixed_err"],
+                                   "%+.1f" % o["diff_sigma"]
+                                   if abs(o["diff_sigma"]) >= 0.05 else "0.0"))

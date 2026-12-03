@@ -49,6 +49,13 @@ the error of a mean over a time T: (2 fnum k T0 zeta0/T)^(1/2) for the
 fixed force, (2 fnum k T0/(zeta0 T))^(1/2) for the free velocity.  Block
 errors of the force are too large (it is anticorrelated over the
 momentum-relaxation time of the channel); autocorrelation-time errors of
-the free velocity are too small (its slow tail is lost in the noise).
+the free velocity are too small (its slow tail is lost in the noise), so
+one free run cannot check its own error.  Repeat the free runs with other
+seeds (replicate.py); with three or more, analyze_pilot.py uses the larger
+of the error from their scatter and the theory.  In the pilot, 8 runs at
+Kn = 0.5 H scattered as predicted; at 0.5 V one run of 8 was 3.4 sigma
+low over its whole length (cause not found).
 
-Pilot (Kn = 0.5, 0.2, 0.1 under both definitions) on 4 ranks: about 6 h.
+Pilot (Kn = 0.5, 0.2, 0.1 under both definitions, 4 fixed runs, 2 free
+runs, 8 at Kn = 0.5, grid offsets at 5 cases) on 4 ranks: about 36
+core-h, 9 h of wall time.  Free and fixed agree, chi2 = 6.9 for 6.
