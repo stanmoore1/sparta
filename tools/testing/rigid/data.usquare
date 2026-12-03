@@ -1,0 +1,18 @@
+unit square centred at the origin (data.square moved by -5,-5)
+
+4 points
+4 lines
+
+Points
+
+1 -0.5 -0.5
+2 0.5 -0.5
+3 0.5 0.5
+4 -0.5 0.5
+
+Lines
+
+1 2 1
+2 3 2
+3 4 3
+4 1 4

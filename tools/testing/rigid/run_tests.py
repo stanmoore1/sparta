@@ -2243,6 +2243,89 @@ def test_missingid(exe_cmd):
                          "Fix rigid body 2 has no surface elements")
 
 
+def test_tinysurf(exe_cmd):
+    # free-molecular force on a held cube (3d) / square (2d) in a cold
+    # specular beam, all lengths scaled by 1e-9: the force must still be
+    # 2 rho U^2 A (the inside-element tolerance of the line/triangle
+    # intersection tests was absolute and accepted crossings far outside
+    # nm-sized elements)
+    fails = []
+    m, U, s = 2.325e-26, 100.0, 1.0e-9
+    for dim in (3, 2):
+        rc, out = run_deck(exe_cmd, "in.test.tinysurf",
+                           extra=["-var", "dim", str(dim),
+                                  "-var", "s", repr(s),
+                                  "-var", "nsteps", "600"])
+        if rc:
+            fails.append("dim %d: run failed with exit code %d" % (dim, rc))
+            continue
+        rows = parse_stats(out)
+        if len(rows) < 500:
+            fails.append("dim %d: too few stats rows" % dim)
+            continue
+        fx = sum(r["f_1[7]"] for r in rows[100:]) / len(rows[100:])
+        if dim == 3:
+            fexp = 2.0 * 1.0e18 / s ** 3 * m * U * U * s * s
+        else:
+            fexp = 2.0 * 1.0e18 / s ** 2 * m * U * U * s
+        if not approx(fx, fexp, rel=0.015):
+            fails.append("dim %d: force %.6g, expected 2 rho U^2 A = %.6g "
+                         "(ratio %.4f)" % (dim, fx, fexp, fx / fexp))
+    return fails
+
+
+def insideray_position(dim, s=1.0e-9, c=1.53):
+    """Particle position for in.test.insideray: in the bounding box of
+    the held body, just in front of its -x face, with the ray of
+    FixRigid::inside_body() crossing that face 1e-8 edge lengths from
+    the diagonal shared by its two triangles (3d) or from the corner the
+    -x side shares with the bottom side (2d).  The bounding box is the
+    body's extent inflated by EPSSURF = 1e-4 of it, as in
+    FixRigid::body_bbox() for a body at rest."""
+    lo = [0.7 * s, (c - 0.5) * s, (c - 0.5) * s if dim == 3 else 0.0]
+    hi = [1.7 * s, (c + 0.5) * s, (c + 0.5) * s if dim == 3 else 0.0]
+    eps = 1.0e-4 * max(hi[0] - lo[0], hi[1] - lo[1])
+    eps = 1.0e-4 * max(eps / 1.0e-4, hi[2] - lo[2])
+    blo = [x - eps for x in lo]
+    bhi = [x + eps for x in hi]
+    dmax = max(bhi[k] - blo[k] for k in range(3))
+    x0 = 0.69995 * s
+    t = (0.7 * s - x0) / (bhi[0] + 0.414159 * dmax - x0)
+    if dim == 3:
+        yc = (c - 0.1) * s
+        zc = 2.0 * c * s - yc + 1.0e-8 * s     # y + z = 2c s is the diagonal
+        return (x0, yc - t * 0.271828 * dmax, zc - t * 0.161803 * dmax)
+    yc = (c - 0.5) * s + 1.0e-8 * s            # just above the corner
+    return (x0, yc - t * 0.271828 * dmax, 0.0)
+
+
+def test_insideray(exe_cmd):
+    # one particle outside a held body, in its bounding box, whose
+    # inside-test ray passes within the collision-test tolerance of an
+    # edge (3d) or corner (2d) shared by two elements: it must not be
+    # deleted (the tolerance counted the crossing twice)
+    fails = []
+    for dim in (3, 2):
+        px, py, pz = insideray_position(dim)
+        rc, out = run_deck(exe_cmd, "in.test.insideray",
+                           extra=["-var", "dim", str(dim),
+                                  "-var", "px", repr(px),
+                                  "-var", "py", repr(py),
+                                  "-var", "pz", repr(pz)])
+        if rc:
+            fails.append("dim %d: run failed with exit code %d" % (dim, rc))
+            continue
+        rows = parse_stats(out)
+        if len(rows) < 6:
+            fails.append("dim %d: too few stats rows" % dim)
+            continue
+        if rows[-1]["f_1"] != 0 or rows[-1]["Np"] != 1:
+            fails.append("dim %d: the particle outside the body was deleted "
+                         "(%d deleted, %d left)"
+                         % (dim, rows[-1]["f_1"], rows[-1]["Np"]))
+    return fails
+
+
 TESTS = [
     ("ballistic", test_ballistic),
     ("force", test_force),
@@ -2311,6 +2394,8 @@ TESTS = [
     ("nbody", test_nbody),
     ("idperm", test_idperm),
     ("missingid", test_missingid),
+    ("tinysurf", test_tinysurf),
+    ("insideray", test_insideray),
 ]
 
 # tests whose decks support -var dist 1 (global surfs explicit/distributed)

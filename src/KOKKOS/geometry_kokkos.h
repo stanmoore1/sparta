@@ -26,6 +26,8 @@
 #define EPSREFINE 1.0e-15   // same as Geometry
 #define MAXREFINE 10        // same as Geometry
 #define MAXREENTRY 60       // same as Geometry
+#define EPSFRAC 1.0e-6      // same as Geometry
+#define EPSROUND 1.0e-13    // same as Geometry
 
 enum{OUTSIDE,INSIDE,ONSURF2OUT,ONSURF2IN};    // same as Update
 
@@ -50,6 +52,32 @@ int whichside(double *v, double *norm, double x, double y, double z)
   else if (dotproduct > 0.0) return 1;
   else return 0;
 };
+
+/* ----------------------------------------------------------------------
+   tolerance for the inside-element tests of line_line_intersect() and
+     line_tri_intersect(); same as inside_tol() in geometry.cpp:
+     EPSSQ, unless that exceeds EPSFRAC edge lengths (elements smaller
+     than about 10 microns in SI), then EPSFRAC edge lengths but no less
+     than the round-off EPSROUND * edge length * largest coordinate
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+double inside_tol(double edgesq, const double *a, const double *b,
+                  const double *c, const double *d)
+{
+  double tol = EPSFRAC*edgesq;
+  if (tol >= EPSSQ) return EPSSQ;
+  double cmax = 0.0;
+  for (int k = 0; k < 3; k++) {
+    cmax = MAX(cmax,fabs(a[k]));
+    cmax = MAX(cmax,fabs(b[k]));
+    cmax = MAX(cmax,fabs(c[k]));
+    if (d) cmax = MAX(cmax,fabs(d[k]));
+  }
+  double tolround = EPSROUND*sqrt(edgesq)*cmax;
+  tol = MAX(tol,tolround);
+  return MIN(tol,EPSSQ);
+}
 
 /* ----------------------------------------------------------------------
    detect intersection between a directed line segment A and line segment B
@@ -120,11 +148,93 @@ bool line_line_intersect(double *start, double *stop,
   //   thus this can lead to no collision with either line
   //   typical observed dot values were 1.0e-18, so use EPSSQ = 1.0e-16
 
+  // EPSSQ is not normalized to the size of the line, so for short lines
+  //   inside_tol() scales it with the line length
+
+  MathExtraKokkos::sub3(v1,v0,edge);
+  double tol = inside_tol(MathExtraKokkos::dot3(edge,edge),point,v0,v1,NULL);
+  MathExtraKokkos::sub3(point,v0,pvec);
+  if (MathExtraKokkos::dot3(edge,pvec) < -tol) return false;
+  MathExtraKokkos::sub3(point,v1,pvec);
+  if (MathExtraKokkos::dot3(edge,pvec) > tol) return false;
+
+  // there is a valid intersection with line B
+  // set side to ONSUFR, OUTSIDE, or INSIDE
+  // if start point is inside or outside then side = same
+  // if particle started on line B, side = ONSURF OUT/IN based on dotstop
+
+  if (dotstart < 0.0) side = INSIDE;
+  else if (dotstart > 0.0) side = OUTSIDE;
+  else if (dotstop > 0.0) side = ONSURF2OUT;
+  else side = ONSURF2IN;
+
+  return true;
+};
+
+/* ----------------------------------------------------------------------
+   same as line_line_intersect() but with exact edge tests (0.0 instead of the
+     tolerance), for the parity of ray crossings in inside tests; same as
+     Geometry::line_line_intersect_noeps()
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+bool line_line_intersect_noeps(double *start, double *stop,
+                         double *v0, double *v1, double *norm,
+                         double *point, double &param, int &side, int id=0)
+{
+  (void)id;
+  double vec[3],start2stop[3],edge[3],pvec[3];
+
+  // if start,stop are on same side of line B, no intersection
+  // if start,stop are both on infinite line B, no intersection
+
+  MathExtraKokkos::sub3(start,v0,vec);
+  double dotstart = MathExtraKokkos::dot3(norm,vec);
+  MathExtraKokkos::sub3(stop,v0,vec);
+  double dotstop = MathExtraKokkos::dot3(norm,vec);
+
+  if (dotstart < 0.0 && dotstop < 0.0) return false;
+  if (dotstart > 0.0 && dotstop > 0.0) return false;
+  if (dotstart == 0.0 && dotstop == 0.0) return false;
+
+  // param = parametric distance from start to stop
+  //   at which line B is intersected
+  // param = must be 0.0 to 1.0 inclusive, else no intersection
+
+  MathExtraKokkos::sub3(v0,start,vec);
+  MathExtraKokkos::sub3(stop,start,start2stop);
+  param = MathExtraKokkos::dot3(norm,vec) / MathExtraKokkos::dot3(norm,start2stop);
+
+  if (param < 0.0 || param > 1.0) return false;
+
+  // point = intersection pt with line B
+
+  point[0] = start[0] + param * start2stop[0];
+  point[1] = start[1] + param * start2stop[1];
+  point[2] = 0.0;
+
+  // test if intersection pt is inside line B
+  // edge = line B vector from v0 to v1
+  // pvec = vector from either line B vertex to intersection point
+  // if dot product of edge with pvec < or > 0.0 for each pvec,
+  //   intersection point is outside line B
+  // use EPSSQ and EPSSQNEG instead of 0.0 for following case:
+  //   intersection pt is on line end pt where 2 lines come together
+  //   want it to detect collision with at least one of lines
+  //   point can be epsilon away from end pt
+  //   this leads to pvec being epsilon vec in opposite dirs for 2 lines
+  //   this can lead to dot3() being negative espilon^2 for both lines,
+  //     depending on direction of 2 lines
+  //   thus this can lead to no collision with either line
+  //   typical observed dot values were 1.0e-18, so use EPSSQ = 1.0e-16
+
+  // exact end-point tests, no tolerance
+
   MathExtraKokkos::sub3(v1,v0,edge);
   MathExtraKokkos::sub3(point,v0,pvec);
-  if (MathExtraKokkos::dot3(edge,pvec) < EPSSQNEG) return false;
+  if (MathExtraKokkos::dot3(edge,pvec) < 0.0) return false;
   MathExtraKokkos::sub3(point,v1,pvec);
-  if (MathExtraKokkos::dot3(edge,pvec) > EPSSQ) return false;
+  if (MathExtraKokkos::dot3(edge,pvec) > 0.0) return false;
 
   // there is a valid intersection with line B
   // set side to ONSUFR, OUTSIDE, or INSIDE
@@ -550,20 +660,116 @@ bool line_tri_intersect(double *start, double *stop,
   //   thus this can lead to no collision with either tri
   //   typical observed dot values were -1.0e-18, so use EPSSQNEG = -1.0e-16
 
+  // EPSSQNEG is not normalized to the size of the triangle, so for small
+  //   triangles inside_tol() scales it with each edge length
+
   MathExtraKokkos::sub3(v1,v0,edge);
   MathExtraKokkos::sub3(point,v0,pvec);
   MathExtraKokkos::cross3(edge,pvec,xproduct);
-  if (MathExtraKokkos::dot3(xproduct,norm) < EPSSQNEG) return false;
+  if (MathExtraKokkos::dot3(xproduct,norm) <
+      -inside_tol(MathExtraKokkos::dot3(edge,edge),point,v0,v1,v2))
+    return false;
 
   MathExtraKokkos::sub3(v2,v1,edge);
   MathExtraKokkos::sub3(point,v1,pvec);
   MathExtraKokkos::cross3(edge,pvec,xproduct);
-  if (MathExtraKokkos::dot3(xproduct,norm) < EPSSQNEG) return false;
+  if (MathExtraKokkos::dot3(xproduct,norm) <
+      -inside_tol(MathExtraKokkos::dot3(edge,edge),point,v0,v1,v2))
+    return false;
 
   MathExtraKokkos::sub3(v0,v2,edge);
   MathExtraKokkos::sub3(point,v2,pvec);
   MathExtraKokkos::cross3(edge,pvec,xproduct);
-  if (MathExtraKokkos::dot3(xproduct,norm) < EPSSQNEG) return false;
+  if (MathExtraKokkos::dot3(xproduct,norm) <
+      -inside_tol(MathExtraKokkos::dot3(edge,edge),point,v0,v1,v2))
+    return false;
+
+  // there is a valid intersection with triangle
+  // set side to ONSUFR, OUTSIDE, or INSIDE
+  // if start point is inside or outside then side = same
+  // if particle started on triangle, side = ONSURF OUT/IN based on dotstop
+
+  if (dotstart < 0.0) side = INSIDE;
+  else if (dotstart > 0.0) side = OUTSIDE;
+  else if (dotstop > 0.0) side = ONSURF2OUT;
+  else side = ONSURF2IN;
+
+  return true;
+};
+
+/* ----------------------------------------------------------------------
+   same as line_tri_intersect() but with exact edge tests (0.0 instead of the
+     tolerance), for the parity of ray crossings in inside tests; same as
+     Geometry::line_tri_intersect_noeps()
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+bool line_tri_intersect_noeps(double *start, double *stop,
+                        double *v0, double *v1, double *v2, double *norm,
+                        double *point, double &param, int &side)
+{
+  double vec[3],start2stop[3],edge[3],pvec[3],xproduct[3];
+
+  // if start,stop are on same side of triangle, no intersection
+  // if start,stop are both in plane of triangle, no intersection
+
+  MathExtraKokkos::sub3(start,v0,vec);
+  double dotstart = MathExtraKokkos::dot3(norm,vec);
+  MathExtraKokkos::sub3(stop,v0,vec);
+  double dotstop = MathExtraKokkos::dot3(norm,vec);
+
+  if (dotstart < 0.0 && dotstop < 0.0) return false;
+  if (dotstart > 0.0 && dotstop > 0.0) return false;
+  if (dotstart == 0.0 && dotstop == 0.0) return false;
+
+  // param = parametric distance from start to stop
+  //   at which tri plane is intersected
+  // force param to be 0.0 to 1.0 inclusive
+
+  MathExtraKokkos::sub3(v0,start,vec);
+  MathExtraKokkos::sub3(stop,start,start2stop);
+  param = MathExtraKokkos::dot3(norm,vec) / MathExtraKokkos::dot3(norm,start2stop);
+  param = MAX(param,0.0);
+  param = MIN(param,1.0);
+
+  // point = intersection pt with plane of triangle
+
+  point[0] = start[0] + param * start2stop[0];
+  point[1] = start[1] + param * start2stop[1];
+  point[2] = start[2] + param * start2stop[2];
+
+  // test if intersection pt is inside triangle
+  // edge = edge vector of triangle
+  // pvec = vector from triangle vertex to intersection point
+  // xproduct = cross product of edge with pvec
+  // if dot product of xproduct with norm < 0.0 for any of 3 edges,
+  //   intersection point is outside tri
+  // use EPSSQNEG instead of 0.0 for following case:
+  //   intersection pt is on tri edge where 2 tris come together
+  //   want it to detect collision with at least one of tris
+  //   point can be epsilon away from edge
+  //   this leads to xproduct being epsilon vec in opposite dirs for 2 tris
+  //   this can lead to dot3() being negative espilon^2 for both tris,
+  //     depending on direction of 2 tri norms
+  //   thus this can lead to no collision with either tri
+  //   typical observed dot values were -1.0e-18, so use EPSSQNEG = -1.0e-16
+
+  // exact edge tests, no tolerance
+
+  MathExtraKokkos::sub3(v1,v0,edge);
+  MathExtraKokkos::sub3(point,v0,pvec);
+  MathExtraKokkos::cross3(edge,pvec,xproduct);
+  if (MathExtraKokkos::dot3(xproduct,norm) < 0.0) return false;
+
+  MathExtraKokkos::sub3(v2,v1,edge);
+  MathExtraKokkos::sub3(point,v1,pvec);
+  MathExtraKokkos::cross3(edge,pvec,xproduct);
+  if (MathExtraKokkos::dot3(xproduct,norm) < 0.0) return false;
+
+  MathExtraKokkos::sub3(v0,v2,edge);
+  MathExtraKokkos::sub3(point,v2,pvec);
+  MathExtraKokkos::cross3(edge,pvec,xproduct);
+  if (MathExtraKokkos::dot3(xproduct,norm) < 0.0) return false;
 
   // there is a valid intersection with triangle
   // set side to ONSUFR, OUTSIDE, or INSIDE

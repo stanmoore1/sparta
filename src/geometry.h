@@ -33,6 +33,9 @@ namespace Geometry {
   bool line_line_intersect(double *, double *,
                            double *, double *, double *,
                            double *, double &param, int &, int=0);
+  bool line_line_intersect_noeps(double *, double *,
+                           double *, double *, double *,
+                           double *, double &param, int &, int=0);
   void body_frame_path(double *, double *, double, double,
                        double *, double *, double *, double *, double *);
   bool line_line_moving_intersect(double *, double *, double, double,

@@ -3571,16 +3571,21 @@ int FixRigid::inside_body(int ibody, double *x)
   if (dim == 3) xout[2] = x[2] + 0.161803*dmax;
   else xout[2] = 0.0;
 
+  // exact (no-tolerance) crossing tests: with the tolerance of the
+  //   collision tests, a ray passing within it of an edge or vertex
+  //   shared by two elements counts both, flips the parity and deletes
+  //   a particle outside the body
+
   int count = 0;
   for (int i = bodystart[ibody]; i < bodystart[ibody+1]; i++) {
     if (dim == 2)
       hitflag = Geometry::
-        line_line_intersect(x,xout,bodypt[i][0],bodypt[i][1],
-                            bodynorm[i],xc,param,side);
+        line_line_intersect_noeps(x,xout,bodypt[i][0],bodypt[i][1],
+                                  bodynorm[i],xc,param,side);
     else
       hitflag = Geometry::
-        line_tri_intersect(x,xout,bodypt[i][0],bodypt[i][1],
-                           bodypt[i][2],bodynorm[i],xc,param,side);
+        line_tri_intersect_noeps(x,xout,bodypt[i][0],bodypt[i][1],
+                                 bodypt[i][2],bodynorm[i],xc,param,side);
     if (hitflag) count++;
   }
 

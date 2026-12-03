@@ -185,6 +185,19 @@ idperm        the same three colliding squares numbered (1,2,3) and
               per-body loops
 missingid     negative: surf types 1 and 3 with no type 2 must be
               rejected, since body 2 would have no surface elements
+tinysurf      free-molecular force on a held cube (3d) and square (2d)
+              in a cold specular beam with every length scaled by 1e-9
+              (nm-sized elements in SI units): the force must still be
+              2 rho U^2 A within 1.5%; the inside-element test of the
+              line/triangle intersection used an absolute tolerance
+              that accepted crossings ~100 nm outside such elements
+              (force 1.96x in 3d, 1.20x in 2d)
+insideray     one particle outside a held nm-scale cube (3d) or square
+              (2d), inside its bounding box, whose inside-test ray
+              passes 1e-8 edge lengths from an edge (3d) or corner (2d)
+              shared by two elements: it must not be deleted (the
+              tolerance of the collision tests counted the crossing for
+              both elements, which made the parity odd)
 
 axisymmetric domains: a rigid body is a body of revolution about the
 x axis, so it has two degrees of freedom, axial translation and axial

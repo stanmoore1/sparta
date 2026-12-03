@@ -1,0 +1,74 @@
+# REGRESSION: a particle outside a body must not be deleted as "inside"
+#
+# A held unit cube (sdata.cube, 3d) or unit square (data.usquare, 2d),
+#   scaled by s = 1e-9, and one particle with no other gas.  Each step
+#   fix rigid deletes particles inside a body by the parity of the
+#   crossings of a ray from the particle (FixRigid::inside_body()), for
+#   particles inside the body's bounding box.  run_tests.py places the
+#   particle in the bounding box just in front of the -x face, so that
+#   its ray crosses that face 1e-8 edge lengths from the diagonal shared
+#   by the face's two triangles (3d), or crosses the -x side 1e-8 edge
+#   lengths from the corner it shares with the bottom side (2d).  The
+#   inclusive tolerance of the collision tests counted the crossing for
+#   both elements, the count was odd and the outside particle was
+#   deleted; the exact (no-tolerance) tests count it once.
+#
+#   -var dim 2|3
+#   -var px -var py -var pz   particle position at the end of step 1
+#                             (from run_tests.py); create_particles
+#                             single only fills surf-free cells, so the
+#                             particle starts one tenth of the body size
+#                             upstream and moves there at 40 m/s
+#                             (40 m/s * dt = 0.1 s)
+
+seed                12345
+
+variable            dim    index 3
+variable            s      index 1.0e-9
+variable            px     index 0.69995e-9
+variable            py     index 1.43e-9
+variable            pz     index 1.63e-9
+
+variable            L      equal 3.0*${s}
+variable            c      equal 1.53*${s}
+variable            I      equal 1.0e6*${s}*${s}
+
+dimension           ${dim}
+if "${dim} == 3" then &
+  "boundary o o o" &
+  "create_box 0 ${L} 0 ${L} 0 ${L}" &
+  "create_grid 15 15 15" &
+else &
+  "boundary o o p" &
+  "create_box 0 ${L} 0 ${L} -0.5 0.5" &
+  "create_grid 15 15 1"
+balance_grid        rcb cell
+
+global              nrho 1.0 fnum 1.0
+species             air.species N
+mixture             air N vstream 0 0 0 temp 300.0
+
+# body centred at (1.2,1.53,1.53)s, off the cell faces
+if "${dim} == 3" then &
+  "read_surf sdata.cube group body scale ${s} ${s} ${s} trans $(1.2*v_s) ${c} ${c}" &
+else &
+  "read_surf data.usquare group body scale ${s} ${s} 1 trans $(1.2*v_s) ${c} 0"
+surf_collide        1 specular
+surf_modify         all collide 1
+
+if "${dim} == 3" then &
+  "create_particles air single N $(v_px-0.1*v_s) ${py} ${pz} 40.0 0.0 0.0" &
+else &
+  "create_particles air single N $(v_px-0.1*v_s) ${py} 0.0 40.0 0.0 0.0"
+timestep            $(2.5e-3*v_s)
+
+global              rigid yes
+if "${dim} == 3" then &
+  "fix 1 rigid body single body mass 1.0e6 com $(1.2*v_s) ${c} ${c} vcom 0 0 0 moi ${I} ${I} ${I} 0 0 0 angmom 0 0 0" &
+else &
+  "fix 1 rigid body single body mass 1.0e6 com $(1.2*v_s) ${c} 0 vcom 0 0 0 moi ${I} ${I} ${I} 0 0 0 angmom 0 0 0"
+
+stats               1
+stats_style         step np f_1
+stats_modify        format float %24.17e
+run                 5

@@ -12,6 +12,7 @@
    See the README file in the top-level SPARTA directory.
 ------------------------------------------------------------------------- */
 
+#include "math.h"
 #include "geometry.h"
 #include "math_extra.h"
 
@@ -27,8 +28,44 @@
 #define EPSREFINE 1.0e-15   // converged hit-fraction Newton step
 #define MAXREFINE 10        // iteration cap for the same
 #define MAXREENTRY 60       // iteration cap for a curved-path re-entry
+#define EPSFRAC 1.0e-6      // max inside-test tolerance, fraction of edge
+#define EPSROUND 1.0e-13    // round-off of the inside test, per coord size
 
 enum{OUTSIDE,INSIDE,ONSURF2OUT,ONSURF2IN};    // same as Update
+
+/* ----------------------------------------------------------------------
+   tolerance for the inside-element tests of line_line_intersect() and
+     line_tri_intersect(), which compare a dot product with units of
+     length^2 (edge length times the signed distance of the intersection
+     point outside the edge) against it
+   EPSSQ is absolute: for elements smaller than about EPSSQ^1/2/EPSFRAC^1/2
+     in the units of the problem (10 microns in SI) it accepts plane
+     crossings more than EPSFRAC edge lengths outside the element, and
+     for nm-sized elements in SI crossings 100 nm away
+   in that case use EPSFRAC edge lengths instead, but never less than
+     the round-off of the test, EPSROUND times the edge length times the
+     largest coordinate magnitude cmax (a small element far from the
+     origin), and never more than EPSSQ
+   elements larger than that keep EPSSQ, so their results are unchanged
+   cmax is only evaluated when needed
+------------------------------------------------------------------------- */
+
+static inline double inside_tol(double edgesq, const double *a,
+                                const double *b, const double *c,
+                                const double *d)
+{
+  double tol = EPSFRAC*edgesq;
+  if (tol >= EPSSQ) return EPSSQ;
+  double cmax = 0.0;
+  const double *pts[4] = {a,b,c,d};
+  for (int m = 0; m < 4; m++) {
+    if (!pts[m]) continue;
+    for (int k = 0; k < 3; k++) cmax = MAX(cmax,fabs(pts[m][k]));
+  }
+  double tolround = EPSROUND*sqrt(edgesq)*cmax;
+  tol = MAX(tol,tolround);
+  return MIN(tol,EPSSQ);
+}
 
 namespace Geometry {
 
@@ -676,15 +713,92 @@ bool line_line_intersect(double *start, double *stop,
   //     depending on direction of 2 lines
   //   thus this can lead to no collision with either line
   //   typical observed dot values were 1.0e-18, so use EPSSQ = 1.0e-16
-  // NOTE: EPSSQ and EPSSQNEG are not normalized to size of line
-  //   this means the test is not robust for lines of widely varying size
-  //   better test would be something like EPS * line-length
+  // EPSSQ is not normalized to the size of the line, so for short lines
+  //   inside_tol() scales it with the line length (see above)
+
+  MathExtra::sub3(v1,v0,edge);
+  double tol = inside_tol(MathExtra::lensq3(edge),point,v0,v1,NULL);
+  MathExtra::sub3(point,v0,pvec);
+  if (MathExtra::dot3(edge,pvec) < -tol) return false;
+  MathExtra::sub3(point,v1,pvec);
+  if (MathExtra::dot3(edge,pvec) > tol) return false;
+
+  // there is a valid intersection with line B
+  // set side to ONSURF, OUTSIDE, or INSIDE
+  // if start point is inside or outside then side = same
+  // if particle started on line B, side = ONSURF OUT/IN based on dotstop
+
+  if (dotstart < 0.0) side = INSIDE;
+  else if (dotstart > 0.0) side = OUTSIDE;
+  else if (dotstop > 0.0) side = ONSURF2OUT;
+  else side = ONSURF2IN;
+
+  return true;
+}
+
+/* ----------------------------------------------------------------------
+   same as line_line_intersect() but with exact end-point tests (0.0
+     instead of the tolerance), as line_tri_intersect_noeps() for 3d
+   for the parity of ray crossings in inside tests: the tolerance makes
+     a crossing within it of an end point shared by two lines count for
+     both, which flips the parity and puts an outside point inside
+------------------------------------------------------------------------- */
+
+bool line_line_intersect_noeps(double *start, double *stop,
+                         double *v0, double *v1, double *norm,
+                         double *point, double &param, int &side, int)
+{
+  double vec[3],start2stop[3],edge[3],pvec[3];
+
+  // if start,stop are on same side of line B, no intersection
+  // if start,stop are both on infinite line B, no intersection
+
+  MathExtra::sub3(start,v0,vec);
+  double dotstart = MathExtra::dot3(norm,vec);
+  MathExtra::sub3(stop,v0,vec);
+  double dotstop = MathExtra::dot3(norm,vec);
+
+  if (dotstart < 0.0 && dotstop < 0.0) return false;
+  if (dotstart > 0.0 && dotstop > 0.0) return false;
+  if (dotstart == 0.0 && dotstop == 0.0) return false;
+
+  // param = parametric distance from start to stop
+  //   at which line B is intersected
+  // param = must be 0.0 to 1.0 inclusive, else no intersection
+
+  MathExtra::sub3(v0,start,vec);
+  MathExtra::sub3(stop,start,start2stop);
+  param = MathExtra::dot3(norm,vec) / MathExtra::dot3(norm,start2stop);
+
+  if (param < 0.0 || param > 1.0) return false;
+
+  // point = intersection pt with line B
+
+  point[0] = start[0] + param * start2stop[0];
+  point[1] = start[1] + param * start2stop[1];
+  point[2] = 0.0;
+
+  // test if intersection pt is inside line B
+  // edge = line B vector from v0 to v1
+  // pvec = vector from either line B vertex to intersection point
+  // if dot product of edge with pvec < or > 0.0 for each pvec,
+  //   intersection point is outside line B
+  // use EPSSQ and EPSSQNEG instead of 0.0 for following case:
+  //   intersection pt is on line end pt where 2 lines come together
+  //   want it to detect collision with at least one of lines
+  //   point can be epsilon away from end pt
+  //   this leads to pvec being epsilon vec in opposite dirs for 2 lines
+  //   this can lead to dot3() being negative espilon^2 for both lines,
+  //     depending on direction of 2 lines
+  //   thus this can lead to no collision with either line
+  //   typical observed dot values were 1.0e-18, so use EPSSQ = 1.0e-16
+  // exact end-point tests, no tolerance
 
   MathExtra::sub3(v1,v0,edge);
   MathExtra::sub3(point,v0,pvec);
-  if (MathExtra::dot3(edge,pvec) < EPSSQNEG) return false;
+  if (MathExtra::dot3(edge,pvec) < 0.0) return false;
   MathExtra::sub3(point,v1,pvec);
-  if (MathExtra::dot3(edge,pvec) > EPSSQ) return false;
+  if (MathExtra::dot3(edge,pvec) > 0.0) return false;
 
   // there is a valid intersection with line B
   // set side to ONSURF, OUTSIDE, or INSIDE
@@ -1681,25 +1795,26 @@ bool line_tri_intersect(double *start, double *stop,
   //     depending on direction of 2 tri norms
   //   thus this can lead to no collision with either tri
   //   typical observed dot values were -1.0e-18, so use EPSSQNEG = -1.0e-16
-  // NOTE: EPSSQ and EPSSQNEG are not normalized to size of triangle
-  //   this means the test is not robust for tris of widely varying size
-  //   better test would be something like EPS * max-edge-length
-  //     but that would be expensive to calculate
+  // EPSSQNEG is not normalized to the size of the triangle, so for small
+  //   triangles inside_tol() scales it with each edge length (see above)
 
   MathExtra::sub3(v1,v0,edge);
   MathExtra::sub3(point,v0,pvec);
   MathExtra::cross3(edge,pvec,xproduct);
-  if (MathExtra::dot3(xproduct,norm) < EPSSQNEG) return false;
+  if (MathExtra::dot3(xproduct,norm) <
+      -inside_tol(MathExtra::lensq3(edge),point,v0,v1,v2)) return false;
 
   MathExtra::sub3(v2,v1,edge);
   MathExtra::sub3(point,v1,pvec);
   MathExtra::cross3(edge,pvec,xproduct);
-  if (MathExtra::dot3(xproduct,norm) < EPSSQNEG) return false;
+  if (MathExtra::dot3(xproduct,norm) <
+      -inside_tol(MathExtra::lensq3(edge),point,v0,v1,v2)) return false;
 
   MathExtra::sub3(v0,v2,edge);
   MathExtra::sub3(point,v2,pvec);
   MathExtra::cross3(edge,pvec,xproduct);
-  if (MathExtra::dot3(xproduct,norm) < EPSSQNEG) return false;
+  if (MathExtra::dot3(xproduct,norm) <
+      -inside_tol(MathExtra::lensq3(edge),point,v0,v1,v2)) return false;
 
   // there is a valid intersection with triangle
   // set side to ONSUFR, OUTSIDE, or INSIDE

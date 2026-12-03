@@ -84,8 +84,9 @@ struct RigidBodyKK {
   }
 
   // FixRigid::inside_body(): parity of the crossings of a ray from x
-  //   to a point outside the body's bbox; the ray and the loop order
-  //   are those of the host routine, so the count matches
+  //   to a point outside the body's bbox, with exact (no-tolerance)
+  //   crossing tests; the ray and the loop order are those of the host
+  //   routine, so the count matches
 
   KOKKOS_INLINE_FUNCTION
   int inside_body(int ibody, const double *x) const
@@ -118,10 +119,10 @@ struct RigidBodyKK {
       bool hitflag;
       if (dim == 2)
         hitflag = GeometryKokkos::
-          line_line_intersect(xin,xout,p1,p2,nrm,xc,param,side);
+          line_line_intersect_noeps(xin,xout,p1,p2,nrm,xc,param,side);
       else
         hitflag = GeometryKokkos::
-          line_tri_intersect(xin,xout,p1,p2,p3,nrm,xc,param,side);
+          line_tri_intersect_noeps(xin,xout,p1,p2,p3,nrm,xc,param,side);
       if (hitflag) count++;
     }
     return count % 2;

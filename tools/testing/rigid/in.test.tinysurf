@@ -1,0 +1,75 @@
+# REGRESSION: hits on surface elements much smaller than 1e-8 in the
+#   units of the problem (nm-sized elements in SI)
+#
+# The free-molecular force check of in.verify.fmforce3d (2d:
+#   in.verify.fmforce) with every length scaled by s: a cold collimated
+#   beam along +x on a held unit cube (3d) or unit square (2d), specular,
+#   collisionless.  Only the upstream face is hit, so the force is
+#   2 rho U^2 A along x for any s.  The inside-element tests of
+#   Geometry::line_tri_intersect() and line_line_intersect() used an
+#   absolute tolerance of 1e-16 (length^2); for s = 1e-9 that accepted
+#   crossings of the plane (line) of the upstream face up to about 100 nm
+#   outside it, i.e. every crossing within the grid cells holding the
+#   face, and the force came out 1.96x (3d) and 1.20x (2d) too large.
+#
+#   -var dim 2|3  -var s <length scale>  -var nsteps <n>
+
+seed                12345
+
+variable            dim    index 3
+variable            s      index 1.0e-9
+variable            U      index 100.0
+variable            nsteps index 1000
+
+variable            L      equal 3.0*${s}
+variable            c      equal 1.5*${s}
+variable            dtv    equal 2.5e-3*${s}
+variable            I      equal 1.0e6*${s}*${s}
+
+if "${dim} == 3" then &
+  "variable nrho equal 1.0e18/(${s}*${s}*${s})" &
+  "variable fnum equal 2.5e14" &
+  "variable ncell equal 15" &
+else &
+  "variable nrho equal 1.0e18/(${s}*${s})" &
+  "variable fnum equal 1.25e14" &
+  "variable ncell equal 30"
+
+dimension           ${dim}
+if "${dim} == 3" then &
+  "boundary o o o" &
+  "create_box 0 ${L} 0 ${L} 0 ${L}" &
+  "create_grid ${ncell} ${ncell} ${ncell}" &
+else &
+  "boundary o o p" &
+  "create_box 0 ${L} 0 ${L} -0.5 0.5" &
+  "create_grid ${ncell} ${ncell} 1"
+balance_grid        rcb cell
+
+global              nrho ${nrho} fnum ${fnum}
+species             air.species N
+mixture             air N vstream ${U} 0 0 temp 1.0e-4
+
+# unit cube centred at the origin (sdata.cube), or unit square centred at
+#   (5,5) (data.square), scaled by s about its centre and moved to (1.2,1.5)s
+if "${dim} == 3" then &
+  "read_surf sdata.cube group body scale ${s} ${s} ${s} trans $(1.2*v_s) ${c} ${c}" &
+else &
+  "read_surf data.square group body origin 5 5 0 scale ${s} ${s} 1 trans $(1.2*v_s-5) $(v_c-5) 0"
+surf_collide        1 specular
+surf_modify         all collide 1
+
+create_particles    air n 0
+fix                 in emit/face air xlo twopass
+timestep            ${dtv}
+
+global              rigid yes
+if "${dim} == 3" then &
+  "fix 1 rigid body single body mass 1.0e6 com $(1.2*v_s) ${c} ${c} vcom 0 0 0 moi ${I} ${I} ${I} 0 0 0 angmom 0 0 0" &
+else &
+  "fix 1 rigid body single body mass 1.0e6 com $(1.2*v_s) ${c} 0 vcom 0 0 0 moi ${I} ${I} ${I} 0 0 0 angmom 0 0 0"
+
+stats               1
+stats_style         step np f_1[7] f_1[8]
+stats_modify        format float %24.17e
+run                 ${nsteps}
