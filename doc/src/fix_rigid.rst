@@ -166,7 +166,7 @@ collision of a particle with one of its surfs, on every timestep of a
 run: the momentum the particle gives up, scaled by the ratio of real
 to simulation particles and the timestep, is the force on the surf,
 and the torque is taken about the center-of-mass of the body at its
-mid-step position, exactly as a :doc:`compute surf <compute_surf>`
+end-of-step position, exactly as a :doc:`compute surf <compute_surf>`
 command with the *fx fy fz tx ty tz* values and its *com rigid*
 setting tallies them.  Such a compute is not needed by the fix, but
 can be defined to output the per-surf forces on the bodies.
@@ -444,21 +444,23 @@ the fix are synchronized with its position and orientation.  Note
 that during any one step the body moves with a single, already
 determined velocity, which is what makes this explicit coupling
 scheme well-defined; the impulse of a step is applied half at its end
-and half at the start of the next.  For a smooth force the update is
-second order accurate in the timestep, and for a constant force it is
-exact: a body under a constant external force reproduces the analytic
-trajectory to round-off at any timestep.
+and half at the start of the next.  For a smooth force evaluated at
+the step boundary, such as the external force of the *force* keyword,
+the update is second order accurate in the timestep, and for a constant
+force it is exact: a body under a constant external force reproduces
+the analytic trajectory to round-off at any timestep.
 
-Gas forcing is not smooth, however, but a sequence of impulses, and
-the accuracy differs between the two halves of the body state.  The
-velocity is exact: the impulse a collision delivers does not depend on
-where in the step it lands, so the COM velocity and angular momentum
-after a collision reproduce the analytic two-body result to round-off,
-independent of the timestep.  The position and orientation are first
-order.  The body travels through the step at its pre-impulse velocity
-and picks up the change at a step boundary rather than at the instant
-of the hit, which displaces the trajectory by at most one step's worth
-of body motion.  That offset vanishes linearly with the timestep.
+Gas forcing is different: it is the sum of the impulses received
+during a step, and both of its half kicks act at the end of that step.
+An impulse received partway through a step therefore reaches the body
+late, by half a step on average, and the body lags its exact trajectory
+by about half a step times the velocity it has gained.  The trajectory
+is first order in the timestep in both position and velocity.  The
+velocity error is the smaller of the two: the impulse of an isolated
+collision does not depend on where in the step it lands, so the
+velocity after it is the exact two-body result once both half kicks
+have been applied, and the velocity error comes only from the effect of
+the lagging position and velocity on later collisions.
 
 The practical consequence is a phase error, not a conservation error:
 momentum and angular momentum are carried exactly (see the invariants
@@ -485,11 +487,11 @@ collision, which conserves energy.  For an accommodating model such as
 *diffuse* the particle leaves relative to the recoiled surface
 velocity.  The correction is applied to the particle velocity before
 the surface tallies, so the impulse applied to the body is the
-corrected one and momentum remains exactly conserved (see above);
-angular momentum is conserved up to the motion of the COM within the
-step, since the tallied torque is taken about the mid-step COM while
-the recoil uses the COM at the time of the hit.  It is skipped for a collision in which a
-surface reaction occurs.  It is exact down to a body as light as one
+corrected one and momentum and angular momentum remain exactly
+conserved (see above).  A surface reaction that leaves exactly one
+particle is corrected the same way, with the masses of the species
+before and after the reaction; reaction models that can leave any
+other number of particles are not allowed on body surfs.  It is exact down to a body as light as one
 simulation particle; a lighter body would have to outrun the particle
 within the step, which the coupling scheme cannot represent, so the
 correction is inactive there and a warning is issued.  The one

@@ -446,7 +446,6 @@ FixRigid::~FixRigid()
   memory->destroy(quat);
   memory->destroy(xcmnew);
   memory->destroy(quatnew);
-  memory->destroy(xcmmid);
   memory->destroy(massbody);
   memory->destroy(moi);
   memory->destroy(inertia);
@@ -889,12 +888,12 @@ void FixRigid::initial_integrate()
     xcmnew1[1] = xcm1[1] + dt * vcm1[1];
     xcmnew1[2] = xcm1[2] + dt * vcm1[2];
 
-    // mid-step COM, the time-average of the COM the particles collide
-    //   about during the step; compute surf tallies torques about it
-
-    xcmmid[ibody][0] = 0.5 * (xcm1[0] + xcmnew1[0]);
-    xcmmid[ibody][1] = 0.5 * (xcm1[1] + xcmnew1[1]);
-    xcmmid[ibody][2] = 0.5 * (xcm1[2] + xcmnew1[2]);
+    // the torque of this step's collisions is tallied about xcmnew, the
+    //   COM at the end of the step: both half kicks of their impulse J
+    //   act with the body there, so the orbital angular momentum
+    //   M X x V gains xcmnew x J, and gas + body angular momentum is
+    //   conserved exactly only if the spin gains sum (x_hit - xcmnew) x J
+    //   (a mid-step COM would leave 1/2 dt V x J per step)
 
     // half kick of angular momentum in spatial frame
 
@@ -1465,7 +1464,7 @@ void FixRigid::grow_tally()
    iorig = the particle before the collision, ip/jp = the one or two
      particles after it, ip = NULL if none
    the momentum the particle(s) lost, times fnum/dt, is the force on
-     the surf; the torque is about the mid-step COM of the body, with
+     the surf; the torque is about the end-of-step COM of the body, with
      the lever arm to the hit point, the same expressions as compute
      surf with com rigid, so the two agree bit for bit
 ------------------------------------------------------------------------- */
@@ -1495,7 +1494,7 @@ void FixRigid::surf_tally(int isurf, Particle::OnePart *iorig,
   if (jp) MathExtra::axpy3(species[jp->ispecies].mass * weight,jp->v,pdelta);
 
   double *xcollide = ip ? ip->x : iorig->x;
-  MathExtra::sub3(xcollide,xcmmid[body[k]],rdelta);
+  MathExtra::sub3(xcollide,xcmnew[body[k]],rdelta);
   MathExtra::cross3(rdelta,pdelta,torque);
 
   double *ft = ftally[itally];
@@ -2832,7 +2831,6 @@ void FixRigid::allocate_bodies()
   memory->create(quat,nbody,4,"fix_rigid:quat");
   memory->create(xcmnew,nbody,3,"fix_rigid:xcmnew");
   memory->create(quatnew,nbody,4,"fix_rigid:quatnew");
-  memory->create(xcmmid,nbody,3,"fix_rigid:xcmmid");
   memory->create(massbody,nbody,"fix_rigid:massbody");
   memory->create(moi,nbody,6,"fix_rigid:moi");
   memory->create(inertia,nbody,3,"fix_rigid:inertia");
@@ -2858,7 +2856,7 @@ void FixRigid::allocate_bodies()
     rminbody[ibody] = 0.0;
     for (int j = 0; j < 3; j++)
       xcm[ibody][j] = vcm[ibody][j] = omega[ibody][j] = xcmnew[ibody][j] =
-        xcmmid[ibody][j] = inertia[ibody][j] = angmom[ibody][j] =
+        inertia[ibody][j] = angmom[ibody][j] =
         ex_space[ibody][j] = ey_space[ibody][j] = ez_space[ibody][j] =
         fcm[ibody][j] = torque[ibody][j] = fpush[ibody][j] =
         tqpush[ibody][j] = bbodylo[ibody][j] = bbodyhi[ibody][j] =

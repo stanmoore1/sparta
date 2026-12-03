@@ -169,7 +169,7 @@ class UpdateKokkos : public Update {
   //   of the body each surf belongs to
   // d_surfelem = per local/ghost surf: its body element, the tally row
   // d_rigidbody = per body: xcm[3], vcm[3], omega[3], 1/mass,
-  //   3x3 inverse inertia for this step, mid-step COM[3], uploaded by
+  //   3x3 inverse inertia for this step, end-of-step COM[3], uploaded by
   //   rigid_upload() before each move
   // d_species,cellweightflag_kk = for the simulation particle mass
   //   in the recoil correction of collisions with a body

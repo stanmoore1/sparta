@@ -51,9 +51,9 @@ class FixRigid : public Fix {
   double **invinertia;    // 3x3 space-frame inverse inertia tensor at
                           //   start of step, for collision recoil
   double **quat;          // quaternion for orientation of body
-  double **xcmnew;        // new COM at end of timestep
+  double **xcmnew;        // new COM at end of timestep, gas torques are
+                          //   tallied about it
   double **quatnew;       // new quaternion at end of timestep
-  double **xcmmid;        // mid-step COM, torques are tallied about it
 
   // per-element tables, elements are ordered by body
 

@@ -81,11 +81,13 @@ def angmom(exe, plt):
     s = _CACHE.setdefault("run", _angmom_run(exe))
     lg = MASS_N * FNUM * s["c_lg"]
     lb = IZZ * s["f_1[15]"]
-    # orbital part of the body about the centre; the body barely moves
-    M = 1.0e6
-    lorb = M * ((s["f_1[1]"] - 5.0) * s["f_1[5]"] -
-                (s["f_1[2]"] - 5.0) * s["f_1[4]"])
-    half = 0.5 * DT * s["f_1[12]"]
+    # orbital part of the body about the centre; the disc is launched
+    #   across the container, so the orbital part of the impulse in
+    #   flight, dt X x F / 2, counts as well as the spin part
+    M = 1.0e-3
+    rx, ry = s["f_1[1]"] - 5.0, s["f_1[2]"] - 5.0
+    lorb = M * (rx * s["f_1[5]"] - ry * s["f_1[4]"])
+    half = 0.5 * DT * (s["f_1[12]"] + rx * s["f_1[8]"] - ry * s["f_1[7]"])
     walls = DT * np.cumsum(s["c_wt"])
     inv = lg + lb + lorb + half + walls
     L0 = IZZ * W0

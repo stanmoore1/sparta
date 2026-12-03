@@ -456,7 +456,7 @@ the *tx*\ , *ty*\ , *tz* values.  The *Cx*\ , *Cy*\ , *Cz* settings are the
 coordinates of the center-of-mass of the body around which the torque
 will be calculated.  If *rigid* is specified instead, the torque on
 each surf which belongs to a rigid body defined by the :doc:`fix rigid <fix_rigid>`
-command is calculated about the mid-step
+command is calculated about the end-of-step
 center-of-mass of that body, and the torque on any other surf about
 the origin.  This setting requires the :doc:`global rigid <global>`
 command and a fix rigid command.  Fix rigid tallies the force and

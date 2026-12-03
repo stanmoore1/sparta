@@ -10,20 +10,31 @@
 #   L_gas + L_body + dt*tau_body/2 + sum over steps of dt*tau_walls
 #
 # where the half step of body torque is the impulse in flight (as for
-# linear momentum) and tau_walls is tallied by compute surf.  The disc's
-# mass is huge, so it does not translate; its spin moment of inertia is
-# small, so it spins down by a large fraction during the run.
+# linear momentum) and tau_walls is tallied by compute surf.  The disc
+# is light and launched across the container, so L_body includes its
+# orbital part M X x V about the centre and the impulse in flight its
+# orbital part dt X x F/2; the torque of each step's collisions must be
+# taken about the COM at the end of the step, where the body receives
+# their impulse, for this to hold to round-off.  Its spin moment of
+# inertia is small, so it spins down by a large fraction during the run.
+#
+#   L_gas + L_spin + M X x V + dt*(tau_body + X x F)/2
+#     + sum over steps of dt*tau_walls
 #
 # The same per-step output gives the update identity of the integrator:
 #   Izz*(omega(n) - omega(n-1)) = dt/2 * (tau(n-1) + tau(n))
 #
-#   -var nsteps <n>  -var izz <kg m^2>  -var w0 <rad/s>
+#   -var nsteps <n>  -var izz <kg m^2>  -var w0 <rad/s>  -var mass <kg>
+#   -var vbx <m/s>  -var vby <m/s>
 
 seed                12345
 
 variable            nsteps index 5000
 variable            izz    index 2.0e-5
 variable            w0     index 100.0
+variable            mass   index 1.0e-3
+variable            vbx    index 1.5
+variable            vby    index 0.8
 variable            lz0    equal v_izz*v_w0
 variable            ixy    equal v_izz/2.0
 
@@ -58,7 +69,7 @@ global              rigid yes
 # in-plane moments are a disc's, Izz/2: they do not affect 2d motion,
 #   but fix rigid zeroes a principal moment far below the largest
 fix                 1 rigid body single body &
-                    mass 1.0e6 com 5 5 0 vcom 0 0 0 &
+                    mass ${mass} com 5 5 0 vcom ${vbx} ${vby} 0 &
                     moi ${ixy} ${ixy} ${izz} 0 0 0 angmom 0 0 ${lz0}
 
 # torque the gas exerts on the walls, about the container centre

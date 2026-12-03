@@ -153,16 +153,23 @@ Pass   largest deviation of the invariant below 1e-12 relative.
 Deck   in.verify.angmom           Code  m_gas.angmom
 Plot   plots/08_angular_momentum_exchange.png
 
-A diffuse disc spins down at the centre of a closed square container of
-specular static walls, in a collisionless gas (collisions between
-particles in DSMC do not conserve angular momentum, so they are off).
-A square box does not conserve the gas's angular momentum by itself:
-its walls exert torque on the gas, which compute surf tallies.  About
-the container centre,
+A light diffuse disc is launched from the centre of a closed square
+container of specular static walls while spinning, in a collisionless
+gas (collisions between particles in DSMC do not conserve angular
+momentum, so they are off), and spins down as it drifts.  A square box
+does not conserve the gas's angular momentum by itself: its walls exert
+torque on the gas, which compute surf tallies.  About the container
+centre,
 
-  L_gas + L_body + dt tau_body / 2 + sum over steps of dt tau_walls
+  L_gas + L_spin + M X x V + dt (tau_body + X x F) / 2
+    + sum over steps of dt tau_walls
 
-is exactly conserved.  A particle deleted inside the body would take its
+is exactly conserved, with X the COM relative to the centre: the body
+receives each step's impulse at its end-of-step position, so the orbital
+term of the impulse in flight counts, and the torque must be tallied
+about the end-of-step COM.  Tallied about the mid-step COM, as fix rigid
+once did, the invariant changes by about 1e-7 of the initial spin per
+step; a disc too heavy to translate cannot tell the two apart.  A particle deleted inside the body would take its
 angular momentum with it; before the mover tested paths that curve back
 into a rotating body (a particle leaving the surface slowly, bent back by
 the Coriolis term), the disc lost 2 to 4 particles per run this way and

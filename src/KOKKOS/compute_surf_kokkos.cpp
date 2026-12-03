@@ -171,21 +171,21 @@ void ComputeSurfKokkos::pre_surf_tally()
   d_tris = surf_kk->k_tris.view_device();
 
   // com rigid: the per-surf body map is mirrored on the device when the
-  //   surf arrays change; upload this step's mid-step COM of every body,
+  //   surf arrays change; upload this step's end-of-step COM of every body,
   //   set by fix rigid in start_of_step() which ran before this
 
   if (comrigid) {
     UpdateKokkos *update_kk = (UpdateKokkos *) update;
     d_rigidmap = update_kk->d_rigidmap;
     int nbody = fixrigid->nbody;
-    if ((int) k_xcmmid.extent(0) < nbody)
-      k_xcmmid = tdual_xcm_2d("surf:xcmmid",nbody,3);
-    auto h_xcmmid = k_xcmmid.view_host();
+    if ((int) k_xcmbody.extent(0) < nbody)
+      k_xcmbody = tdual_xcm_2d("surf:xcmbody",nbody,3);
+    auto h_xcmbody = k_xcmbody.view_host();
     for (int m = 0; m < nbody; m++)
-      for (int k = 0; k < 3; k++) h_xcmmid(m,k) = fixrigid->xcmmid[m][k];
-    k_xcmmid.modify_host();
-    k_xcmmid.sync_device();
-    d_xcmmid = k_xcmmid.view_device();
+      for (int k = 0; k < 3; k++) h_xcmbody(m,k) = fixrigid->xcmnew[m][k];
+    k_xcmbody.modify_host();
+    k_xcmbody.sync_device();
+    d_xcmbody = k_xcmbody.view_device();
   }
 
   need_dup = sparta->kokkos->need_dup<DeviceType>();

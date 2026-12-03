@@ -180,7 +180,7 @@ void ComputeSurf::init()
     error->all(FLERR,"Number of groups in compute surf mixture has changed");
 
   // com rigid: torque on a surf in a rigid body is tallied about the
-  //   mid-step COM of that body, read from the fix rigid each step
+  //   end-of-step COM of that body, read from the fix rigid each step
 
   if (comrigid) {
     if (!update->rigidflag)
@@ -354,7 +354,7 @@ void ComputeSurf::surf_tally(double /*dtremain*/, int isurf, int icell, int reac
   double *comuse = com;
   if (comrigid) {
     int ibody = update->rigidmap[isurf];
-    if (ibody >= 0) comuse = fixrigid->xcmmid[ibody];
+    if (ibody >= 0) comuse = fixrigid->xcmnew[ibody];
   }
 
   // tally all values associated with group into array

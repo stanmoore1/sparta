@@ -123,9 +123,9 @@ void surf_tally_kk(double /*dtremain*/, int isurf, int icell, int reaction,
   if (comrigid) {
     int ibody = d_rigidmap(isurf);
     if (ibody >= 0) {
-      comuse[0] = d_xcmmid(ibody,0);
-      comuse[1] = d_xcmmid(ibody,1);
-      comuse[2] = d_xcmmid(ibody,2);
+      comuse[0] = d_xcmbody(ibody,0);
+      comuse[1] = d_xcmbody(ibody,1);
+      comuse[2] = d_xcmbody(ibody,2);
     }
   }
 
@@ -482,15 +482,15 @@ void surf_tally_kk(double /*dtremain*/, int isurf, int icell, int reaction,
 
   DAT::t_float_1d d_normflux;         // normalization factor for each surf element
 
-  // com rigid: per-surf body index from UpdateKokkos, and the mid-step
+  // com rigid: per-surf body index from UpdateKokkos, and the end-of-step
   //   COM of each body from fix rigid, uploaded by pre_surf_tally()
   // always double: COM coords are compared against double surf points
 
   DAT::t_int_1d d_rigidmap;
   typedef Kokkos::DualView<double**,DeviceType::array_layout,DeviceType>
     tdual_xcm_2d;
-  tdual_xcm_2d k_xcmmid;
-  tdual_xcm_2d::t_dev d_xcmmid;
+  tdual_xcm_2d k_xcmbody;
+  tdual_xcm_2d::t_dev d_xcmbody;
 
   t_species_1d d_species;
   DAT::t_int_2d d_s2g;

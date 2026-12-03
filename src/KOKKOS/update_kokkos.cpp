@@ -461,7 +461,7 @@ void UpdateKokkos::rigid_upload()
       h_rigidbody(m,k) = fixrigid->xcm[m][k];
       h_rigidbody(m,3+k) = fixrigid->vcm[m][k];
       h_rigidbody(m,6+k) = fixrigid->omega[m][k];
-      h_rigidbody(m,19+k) = fixrigid->xcmmid[m][k];
+      h_rigidbody(m,19+k) = fixrigid->xcmnew[m][k];
     }
     h_rigidbody(m,9) = fixrigid->invmass[m];
     for (int k = 0; k < 9; k++) h_rigidbody(m,10+k) = fixrigid->invinertia[m][k];
