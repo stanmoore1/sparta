@@ -23,6 +23,7 @@ variable            vs     index 0.0
 variable            T1     index 546.3
 variable            M      index 1.0e-7
 variable            nsteps index 1000
+variable            xoff   index 0.0     # shift of the plate along x (gridoff.py)
 variable            nout   index 10
 
 seed                ${seed}
@@ -40,7 +41,7 @@ collide             vss ar ar.hs
 surf_collide        wall diffuse 273.15 1.0 translate ${uw} 0 0
 bound_modify        ylo yhi collide wall
 
-read_surf           data.plate_array group plate
+read_surf           data.plate_array group plate trans ${xoff} 0 0
 group               hot surf id 2
 group               cold surf id 1 3 4
 surf_collide        cold diffuse 273.15 1.0

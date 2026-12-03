@@ -35,7 +35,20 @@ Scripts (set SPARTA_EXE and SPARTA_MPI, e.g. "mpirun -np 4"):
   stage2.py Kn map  fixed runs at 0.86 and 1.06 x Table I, then at the
                     interpolated zero; then the free run
   stage3.py Kn map  one more fixed run with the walls at the free v*
+  gridoff.py Kn map f
+                    the same with the plate shifted along x by a fraction
+                    f of a cell (in the fixed runs it straddles a cell face)
+  replicate.py Kn map seed
+                    another free run, other seed
   analyze_pilot.py  recomputes everything from the logs: pilot.json, a
-                    table, plate_array_pilot.png
+                    table, pilot_table.tex, plate_array_pilot.png
+
+Errors: both calculations measure the same zero-frequency friction
+zeta0 = dF/du_w, and the fluctuation-dissipation theorem at fnum*T0 fixes
+the error of a mean over a time T: (2 fnum k T0 zeta0/T)^(1/2) for the
+fixed force, (2 fnum k T0/(zeta0 T))^(1/2) for the free velocity.  Block
+errors of the force are too large (it is anticorrelated over the
+momentum-relaxation time of the channel); autocorrelation-time errors of
+the free velocity are too small (its slow tail is lost in the noise).
 
 Pilot (Kn = 0.5, 0.2, 0.1 under both definitions) on 4 ranks: about 6 h.
