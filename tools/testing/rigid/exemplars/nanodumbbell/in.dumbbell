@@ -1,0 +1,65 @@
+# E2a: translational damping of a free nanodumbbell in a free-molecular
+#   gas, after Ahn et al., PRL 121, 033603 (2018) (exemplar E2a of the
+#   fix rigid paper)
+#
+# A dumbbell of two fused silica spheres (data.dumbbell, D = 170 nm,
+#   L/D = 1.9, long axis along x; gen_dumbbell.py), or a single sphere
+#   as a control (data.sphere85), at rest in N2 at 293 K and 10 torr
+#   (mean free path ~5 um, Kn = lambda/D ~ 30), collisionless.  The box
+#   walls are diffuse at 293 K, the thermal bath of the Knudsen gas; the
+#   body surface is diffuse at 293 K.  Rotation is frozen (huge moment of
+#   inertia) so the long axis stays along x.  The body is released with
+#   velocity v0 along x or along y; the ensemble-mean velocity decays as
+#   exp(-Gamma t), Gamma = zeta/M, and Gamma_y/Gamma_x is the damping
+#   anisotropy Ahn et al. measured.  F_num = 1: real molecules.
+#
+# All parameters are set by run_dumbbell.py.
+
+variable            seed   index 1
+variable            surf   index data.dumbbell
+variable            T      index 293.0
+variable            nrho   index 3.2957e23
+variable            fnum   index 1.0
+variable            M      index 4.65e-22
+variable            L      index 6.5e-7
+variable            ncell  index 10
+variable            dt     index 5.0e-10
+variable            vx0    index 0.0
+variable            vy0    index 0.0
+variable            nsteps index 3400
+variable            nout   index 10
+
+# body centre offset from the cell corners
+variable            c      equal 0.5*${L}+0.3137*${L}/${ncell}
+variable            I      equal 1.0e6*${M}*${L}*${L}
+
+seed                ${seed}
+dimension           3
+boundary            s s s
+create_box          0 ${L} 0 ${L} 0 ${L}
+create_grid         ${ncell} ${ncell} ${ncell}
+balance_grid        rcb cell
+
+global              nrho ${nrho} fnum ${fnum}
+species             air.species N2
+mixture             gas N2 vstream 0 0 0 temp ${T}
+
+surf_collide        wall diffuse ${T} 1.0
+bound_modify        xlo xhi ylo yhi zlo zhi collide wall
+
+global              surfmax 4000
+read_surf           ${surf} group body trans ${c} ${c} ${c}
+surf_collide        body diffuse ${T} 1.0
+surf_modify         body collide body
+
+create_particles    gas n 0
+timestep            ${dt}
+global              rigid yes
+
+fix                 1 rigid body single body mass ${M} com ${c} ${c} ${c} &
+                    vcom ${vx0} ${vy0} 0 moi ${I} ${I} ${I} 0 0 0 angmom 0 0 0
+
+stats               ${nout}
+stats_style         step np f_1 f_1[1] f_1[2] f_1[3] f_1[4] f_1[5] f_1[6]
+stats_modify        format float %20.13e
+run                 ${nsteps}

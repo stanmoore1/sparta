@@ -279,3 +279,16 @@ as well as on one, since only then are static surfs stored as ghost
 surfs on some procs.
 
 Exit code = number of failed tests.
+
+Known open issue: particles can still leak into a fast-spinning faceted
+body at a reflex (concave) edge.  A particle diffusely re-emitted by one
+element within ~0.01 nm of an edge it shares with an element that folds
+up over it, slowly (a few % of its speed normal to the wall), can cross
+the folded element during the rest of the step without either element's
+moving-surface test catching it, and is deleted at the end of the step
+as inside the body (winding number 1, so not a parity error).  Seen
+about once per 1e10 particle-steps for a 10 nm sphere with 300 reflex
+edges (data.sphere) spinning at 0.06 rad per step in argon at 1 atm
+(exemplars/brownian_wall, fnum 10, release from rest, seed 1025: step
+923, particle 401609586).  Convex meshes (data.sphere_hull) have no
+reflex edges.

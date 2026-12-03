@@ -1,0 +1,32 @@
+Brownian motion of a free nanosphere, in the bulk and near walls
+(exemplar E5 of the fix rigid paper)
+---------------------------------------------------------------
+
+A sphere of radius 10 nm (density 2000 kg/m^3) in hard-sphere argon at
+300 K and 1 atm (mean free path 69 nm), diffuse walls everywhere.  The
+sphere is data.sphere_hull: the 602 vertices of data.sphere in a convex
+triangulation (hull_sphere.py; data.sphere has 300 reflex edges where
+its quads were split along the wrong diagonal).
+
+The sphere takes the effective temperature fnum*T.  Its mass is
+Mphys/fnum, which keeps the physical thermal stopping distance, so
+trajectories in units of that distance and of M/zeta are the physical
+ones at 1/fnum^2 of the cost (see the header of in.brownian).
+
+  run_brownian.py release <fnum> <v0/vth> <n> <seed0>
+      independent releases from the box centre, from rest (v0 = 0) or
+      at v0 = 3 vth along x
+  run_brownian.py wall <fnum> <n> <seed0> <nsteps>
+      long equilibrium runs in a closed box whose six walls push the
+      sphere off with elastic springs (push_potential.py sizes them from
+      the mesh; rotation frozen so the wall potential is separable)
+  analyze_brownian.py [fnum]
+      releases from rest against the exact Langevin transition density
+      (Chandrasekhar 1943; Ermak & Buckholz 1980), friction from the v0
+      releases; rotation from rest against the free-molecular rotational
+      friction (2 pi/3) rho cbar a^4; height distribution near the walls
+      against exp(-U/kT_eff) and the velocity variance against kT_eff/M
+
+BROWNIAN_SCALE = s runs the same problem with every length scaled by s
+(similarity), a cross-check; before SPARTA's line-triangle inside test
+was made scale-aware, nm-sized triangles in SI units needed s = 1e5.

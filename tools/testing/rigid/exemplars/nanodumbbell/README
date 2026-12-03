@@ -1,0 +1,19 @@
+Damping anisotropy of a levitated nanodumbbell (exemplar E2a of the fix
+rigid paper), after Ahn et al., PRL 121, 033603 (2018)
+-----------------------------------------------------------------------
+
+Two fused silica spheres, D = 170 nm, L/D = 1.9 (gen_dumbbell.py ->
+data.dumbbell), in N2 at 293 K and 10 torr (Kn = lambda/D ~ 30),
+collisionless, F_num = 1, diffuse walls.  Rotation frozen, long axis
+along x.  Released at v0 along x or y, the ensemble-mean velocity
+decays as exp(-Gamma t); Gamma_y/Gamma_x is the anisotropy Ahn et al.
+measured (1.25 +- 0.01, and 1.27 +- 0.02 for z; their free-molecular
+test-particle calculation gave 1.276).  data.sphere85 (L/D = 1) is the
+control: ratio 1 and Gamma against Epstein.
+
+The body coasts v0 M/zeta before it stops, which must stay well inside
+the 650 nm box; with that travel X the best signal to noise per release
+is (v0 X zeta/kT)^1/2 ~ 14, at M = X zeta/v0 = 2.1e4 m(N2).
+
+  run_dumbbell.py <surf> <x|y> <n> <seed0>   releases
+  run_dumbbell.py analyze                    Gamma per set, ratio

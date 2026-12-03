@@ -1,0 +1,86 @@
+# E5: Brownian motion of a free nanosphere in argon, in the bulk or near
+#   the walls of a closed box (exemplar E5 of the fix rigid paper).
+#
+# A sphere of radius a (data.sphere_hull: the 602 vertices of data.sphere
+#   in a convex triangulation, 1200 triangles; hull_sphere.py) with diffuse
+#   walls at T, in hard-sphere argon at T and number density nrho.  The
+#   box walls are diffuse at T, so gas, walls and sphere are in
+#   equilibrium.  The sphere exchanges momentum with simulation particles
+#   of mass fnum*m and so takes the effective temperature fnum*T; its
+#   mass is M = Mphys/fnum, which keeps the thermal stopping distance
+#   (k T Mphys)^1/2/zeta of the physical particle (the friction zeta does
+#   not depend on fnum).  Trajectories in units of that distance and of
+#   M/zeta are then those of the physical particle, at 1/fnum^2 of the
+#   cost per relaxation time.
+#
+#   bulk releases:  push 0; the sphere starts at the box centre with
+#                   velocity (v0,0,0) and no spin
+#   wall run:       push 1; push-off springs (k, cutoff) from all six box
+#                   walls keep the sphere inside: elastic contacts with
+#                   the walls, a long equilibrium run
+#
+# Optionally lengths are scaled by a factor s (run_brownian.py,
+#   BROWNIAN_SCALE): DSMC with a free body is exactly similar under
+#   x -> s x, t -> s t, nrho -> nrho/s^3, molecular diameter -> s d, with
+#   masses, velocities and temperatures unchanged (moments of inertia ->
+#   s^2 I, contact stiffness -> k/s^2), so scaled and unscaled runs must
+#   agree.
+#
+# All parameters are set by run_brownian.py.
+
+variable            seed   index 1
+variable            spec   index ar.hs
+variable            sfile  index data.sphere_hull
+variable            T      index 300.0
+variable            nrho   index 2.4463e25
+variable            fnum   index 10.0
+variable            a      index 1.0e-8
+variable            M      index 8.3776e-22
+variable            L      index 4.13e-7
+variable            ncell  index 18
+variable            dt     index 2.15e-11
+variable            v0     index 0.0
+variable            push   index 0
+variable            k      index 1.0
+variable            cutoff index 5.0e-9
+variable            nsteps index 800
+variable            nout   index 1
+
+variable            c      equal 0.5*${L}+0.3137*${L}/${ncell}
+variable            Ifac   index 1.0
+variable            I      equal 0.4*${Ifac}*${M}*${a}*${a}
+
+seed                ${seed}
+dimension           3
+boundary            s s s
+create_box          0 ${L} 0 ${L} 0 ${L}
+create_grid         ${ncell} ${ncell} ${ncell}
+balance_grid        rcb cell
+
+global              nrho ${nrho} fnum ${fnum}
+species             ar.species Ar
+mixture             ar Ar vstream 0 0 0 temp ${T}
+collide             vss ar ${spec}
+
+surf_collide        wall diffuse ${T} 1.0
+bound_modify        xlo xhi ylo yhi zlo zhi collide wall
+
+global              surfmax 2400
+read_surf           ${sfile} group body scale ${a} ${a} ${a} trans ${c} ${c} ${c}
+surf_collide        body diffuse ${T} 1.0
+surf_modify         body collide body
+
+create_particles    ar n 0
+timestep            ${dt}
+global              rigid yes
+
+if "${push} == 1" then &
+  "fix 1 rigid body single body mass ${M} com ${c} ${c} ${c} vcom ${v0} 0 0 moi ${I} ${I} ${I} 0 0 0 angmom 0 0 0 push ${k} ${cutoff} pushbound yes" &
+else &
+  "fix 1 rigid body single body mass ${M} com ${c} ${c} ${c} vcom ${v0} 0 0 moi ${I} ${I} ${I} 0 0 0 angmom 0 0 0"
+
+stats               ${nout}
+stats_style         step np f_1 f_1[1] f_1[2] f_1[3] f_1[4] f_1[5] f_1[6] &
+                    f_1[13] f_1[14] f_1[15] f_1[20] f_1[21] f_1[22]
+stats_modify        format float %20.13e
+run                 ${nsteps}
