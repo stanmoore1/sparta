@@ -77,6 +77,12 @@ int corners[6][4] = {{0,2,4,6}, {1,3,5,7}, {0,1,4,5}, {2,3,6,7},
 Grid::Grid(SPARTA *sparta) : Pointers(sparta)
 {
   exist = exist_ghost = clumped = 0;
+
+  // set by check_uniform(), but rehash() -> update_halo_index() reads them
+  //   first when a grid is created, so they must not start out as garbage
+
+  uniform = 0;
+  unx = uny = unz = 0;
   changed = 0;
   MPI_Comm_rank(world,&me);
 
@@ -2122,7 +2128,12 @@ void Grid::check_uniform()
       uny *= plevels[i].ny;
       unz *= plevels[i].nz;
     }
-  }
+  } else unx = uny = unz = 0;
+
+  // callers rehash before calling this, so the halo index was built from
+  //   the previous unx,uny,unz (or none at all); rebuild it from these
+
+  if (hashfilled) update_halo_index();
 }
 
 /* ----------------------------------------------------------------------
