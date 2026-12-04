@@ -33,6 +33,7 @@ create_grid         30 12 1
 balance_grid        rcb cell
 
 global              nrho 1.0e18 fnum 1.08e13
+global              comm/sort yes       # messages in rank order: runs repeat bitwise
 
 species             air.species N
 mixture             air N vstream 100.0 0 0 temp 1.0e-4

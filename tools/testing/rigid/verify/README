@@ -18,7 +18,7 @@ Running
   cd tools/testing/rigid/verify
   python3 run_verify.py --exe ../../../../src/spa_mpi --mpi "mpirun -np 4"
 
-runs steps 1-12 (about 1.5 hours on 4 cores), writes results.json and
+runs steps 1-12 (about 20 minutes on 4 cores), writes results.json and
 plots/NN_*.png, and prints PASS or FAIL for each step.  Run a subset
 with --steps 1,4,7, and list the steps with --list.  Steps 12 and 13
 are run by the commands given under them.  Each step can also be run
@@ -26,8 +26,12 @@ by hand: the deck header says what it does and which -var settings it
 takes, and the m_*.py module named under the step reads its output.
 
 A run is deterministic for a given executable, seed and processor
-count; the statistical steps (6, 10, 11) report standard errors, and
-their criteria are stated in units of them.
+count: the decks with gas set global comm/sort yes, without which the
+particles migrating between procs are unpacked in the order their
+messages arrive, which changes with the load on the machine, and the
+summed impulses change in the last bit.  The statistical steps (6, 10,
+11, 12) report standard errors, and their criteria are stated in units
+of them.
 
 
 1. Torque-free rotation: polhode period

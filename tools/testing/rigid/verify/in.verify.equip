@@ -34,6 +34,7 @@ create_box          0 10 0 10 -0.5 0.5
 create_grid         20 20 1
 
 global              nrho 1.0e18 fnum 2.0e15
+global              comm/sort yes       # messages in rank order: runs repeat bitwise
 species             air.species N
 mixture             air N vstream 0 0 0 temp 300.0
 collide             vss air air.vss
