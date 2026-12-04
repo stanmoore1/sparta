@@ -461,10 +461,19 @@ void IrregularKokkos::exchange_uniform(DAT::t_char_1d d_sendbuf_in, int nbytes_i
                                  (bigint)(BUFFACTOR*recvbytes));
 
   // post all receives, starting after self copies
+  // zero-count messages are skipped on both sides: the count exchange in
+  //   create/augment_data_uniform() already told sender and receiver that
+  //   nothing moves, and their requests are left as MPI_REQUEST_NULL,
+  //   which MPI_Waitall() ignores
+  // in particle migration most neighbors (the edge and corner neighbors of
+  //   a 3d decomposition) receive no particles on a given step, so this
+  //   removes most of the per-step data messages
 
   char *recvptr = gpu_aware_flag ? d_recvbuf_ptr : h_recvbuf.data();
   bigint offset = selfbytes;
   for (int irecv = 0; irecv < nrecv; irecv++) {
+    request[irecv] = MPI_REQUEST_NULL;
+    if (num_recv[irecv] == 0) continue;
     MPI_Irecv(recvptr+offset,num_recv[irecv],datum_type,
               proc_recv[irecv],tag,world,&request[irecv]);
     offset += (bigint)num_recv[irecv]*nbytes;
@@ -476,6 +485,8 @@ void IrregularKokkos::exchange_uniform(DAT::t_char_1d d_sendbuf_in, int nbytes_i
 
     bigint offset_bytes = 0;
     for (int isend = 0; isend < nsend; isend++) {
+      request_send[isend] = MPI_REQUEST_NULL;
+      if (num_send[isend] == 0) continue;
       MPI_Isend(batch_sendptr+offset_bytes,num_send[isend],datum_type,
                 proc_send[isend],tag,world,&request_send[isend]);
       offset_bytes += (bigint)num_send[isend]*nbytes;
@@ -504,6 +515,7 @@ void IrregularKokkos::exchange_uniform(DAT::t_char_1d d_sendbuf_in, int nbytes_i
     offset_send = 0;
     for (int isend = 0; isend < nsend; isend++) {
       const int count = num_send[isend];
+      if (count == 0) continue;
 
       copymode = 1;
       Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagIrregularPackBuffer>(0,count),*this);
