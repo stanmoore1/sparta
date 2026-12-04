@@ -230,22 +230,27 @@ Deck   in.verify.equip            Code  m_thermal.thermal
 Plot   plots/12_equipartition_fdt.png
 
 A unit square of mass M = 1000 fnum m in a box of gas at 300 K (VSS
-collisions, specular box walls, 4 runs of 25000 steps), body walls
+collisions, specular box walls, 16 runs of 25000 steps), body walls
 specular or diffuse at 300 K.  Temperatures are taken from the velocity
 fluctuations about each run's mean.  Each simulation
 particle carries the momentum of fnum molecules, so the body
 equilibrates at the effective temperature fnum T:
 <M (vx^2 + vy^2)>/2 = fnum k T and <I wz^2> = fnum k T.  Released at
-60 m/s (several thermal speeds), the ensemble-mean velocity of 8 runs
+60 m/s (several thermal speeds), the ensemble-mean velocity of 256 runs
 must decay with the relaxation time of the equilibrium velocity
-autocorrelation (fluctuation-dissipation at fnum T).  Together these
+autocorrelation (fluctuation-dissipation at fnum T); both times are
+exponential fits over the same window, about one relaxation time, with
+jackknife standard errors over releases and over blocks of the
+equilibrium runs.  The fitted decay time of a mean of N releases
+scatters by about 0.6/sqrt(N): with 8 releases, 20%.  Together these
 mean simulated diffusion coefficients are fnum times the physical ones,
 so Brownian translation and rotation can be computed at any fnum with
 M >> fnum m.  This also tests the recoil correction: a collision model
 that reflected particles as from an infinitely massive wall would add
 energy of order fnum m / M per collision (see the fix rigid doc page).
-Pass   every temperature ratio within 3 standard errors of 1, decay and
-       equilibrium relaxation times within 10%, no particle deleted.
+Pass   every temperature ratio and both ratios of decay to equilibrium
+       relaxation time within 3 standard errors of 1, no particle
+       deleted.
 
 
 13. Regression suite

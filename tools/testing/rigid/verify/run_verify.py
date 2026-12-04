@@ -58,8 +58,7 @@ STEPS = [
      m_dynamic.plate, lambda r, x: x < 1e-2),
     (12, "Equipartition at fnum*T and fluctuation-dissipation",
      m_thermal.thermal,
-     lambda r, x: x < 3.0 and r["fdt_max_deviation"] < 0.1 and
-     r["deleted_particles"] == 0),
+     lambda r, x: x < 3.0 and r["deleted_particles"] == 0),
 ]
 
 
