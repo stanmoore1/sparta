@@ -2029,6 +2029,111 @@ bool element_contains(double *y, double *v0, double *v1, double *v2,
   return true;
 }
 
+/* ----------------------------------------------------------------------
+   same as the static helper moving_dip() of Geometry: a path in front of
+     the plane of an element at both ends which dips through it within
+     the element during the step
+------------------------------------------------------------------------- */
+
+KOKKOS_INLINE_FUNCTION
+bool moving_dip(double *start, double *stop,
+                double t0, double tsub,
+                double *v0, double *v1, double *v2, double *norm,
+                const double *xcm0, const double *vcm, const double *omega,
+                double *y0, double *y1, double f0, double f1,
+                double dev, double &param)
+{
+  double x[3],y[3],dy[3],u[3],delta[3];
+
+  double fnear = (f0 < f1) ? f0 : f1;
+  if (fnear > EXACTSAFE*dev) return false;
+
+  u[0] = (stop[0]-start[0])/tsub - vcm[0];
+  u[1] = (stop[1]-start[1])/tsub - vcm[1];
+  u[2] = (stop[2]-start[2])/tsub - vcm[2];
+
+  body_frame_state(start,u,t0,xcm0,vcm,omega,y,dy);
+  double g0 = tsub*MathExtraKokkos::dot3(dy,norm);
+  body_frame_state(stop,u,t0+tsub,xcm0,vcm,omega,y,dy);
+  double g1 = tsub*MathExtraKokkos::dot3(dy,norm);
+
+  double a2 = 3.0*(f1-f0) - 2.0*g0 - g1;
+  double a3 = 2.0*(f0-f1) + g0 + g1;
+
+  double roots[2];
+  int nroot = 0;
+  if (a3 == 0.0) {
+    if (a2 != 0.0) roots[nroot++] = -0.5*g0/a2;
+  } else {
+    double disc = a2*a2 - 3.0*a3*g0;
+    if (disc >= 0.0) {
+      double sq = sqrt(disc);
+      roots[nroot++] = (-a2 + sq) / (3.0*a3);
+      roots[nroot++] = (-a2 - sq) / (3.0*a3);
+    }
+  }
+
+  double hm = -1.0;
+  double pm = fnear;
+  for (int k = 0; k < nroot; k++) {
+    double r = roots[k];
+    if (r <= 0.0 || r >= 1.0) continue;
+    double p = f0 + r*(g0 + r*(a2 + r*a3));
+    if (p < pm) {
+      hm = r;
+      pm = p;
+    }
+  }
+  if (hm < 0.0) return false;
+
+  x[0] = start[0] + hm*(stop[0]-start[0]);
+  x[1] = start[1] + hm*(stop[1]-start[1]);
+  x[2] = start[2] + hm*(stop[2]-start[2]);
+  body_frame_state(x,u,t0+hm*tsub,xcm0,vcm,omega,y,dy);
+  MathExtraKokkos::sub3(y,v0,delta);
+  double fm = MathExtraKokkos::dot3(delta,norm);
+  if (fm >= 0.0) return false;
+
+  double lo = 0.0;
+  double hi = hm;
+  double hh = hm*f0/(f0-fm);
+
+  for (int iter = 0; iter < MAXREENTRY; iter++) {
+    x[0] = start[0] + hh*(stop[0]-start[0]);
+    x[1] = start[1] + hh*(stop[1]-start[1]);
+    x[2] = start[2] + hh*(stop[2]-start[2]);
+    body_frame_state(x,u,t0+hh*tsub,xcm0,vcm,omega,y,dy);
+    MathExtraKokkos::sub3(y,v0,delta);
+    double f = MathExtraKokkos::dot3(delta,norm);
+    if (f == 0.0) break;
+    if (f > 0.0) lo = hh;
+    else hi = hh;
+
+    double df = tsub*MathExtraKokkos::dot3(dy,norm);
+    double hnew = (df != 0.0) ? hh - f/df : 0.5*(lo+hi);
+    if (fabs(hnew-hh) <= EPSREFINE) {
+      hh = hnew;
+      break;
+    }
+    if (hnew <= lo || hnew >= hi) hnew = 0.5*(lo+hi);
+    if (hi-lo <= EPSREFINE) {
+      hh = hnew;
+      break;
+    }
+    hh = hnew;
+  }
+
+  x[0] = start[0] + hh*(stop[0]-start[0]);
+  x[1] = start[1] + hh*(stop[1]-start[1]);
+  x[2] = start[2] + hh*(stop[2]-start[2]);
+  body_frame_point(x,t0+hh*tsub,xcm0,vcm,omega,y);
+  if (v2 == nullptr) y[2] = 0.0;
+  if (!element_contains(y,v0,v1,v2,norm)) return false;
+
+  param = hh;
+  return true;
+}
+
 KOKKOS_INLINE_FUNCTION
 bool moving_element_hit(double *start, double *stop,
                         double t0, double tsub,
@@ -2045,8 +2150,28 @@ bool moving_element_hit(double *start, double *stop,
   double f1 = MathExtraKokkos::dot3(norm,delta);
 
   if (f0 < 0.0 && f1 < 0.0) return false;
-  if (f0 > 0.0 && f1 > 0.0) return false;
   if (f0 == 0.0 && f1 == 0.0) return false;
+
+  if (f0 > 0.0 && f1 > 0.0) {
+    if (tsub == 0.0) return false;
+    if (omega[0] == 0.0 && omega[1] == 0.0 && omega[2] == 0.0) return false;
+    double ang = MathExtraKokkos::len3(omega)*tsub;
+    u[0] = (stop[0]-start[0])/tsub - vcm[0];
+    u[1] = (stop[1]-start[1])/tsub - vcm[1];
+    u[2] = (stop[2]-start[2])/tsub - vcm[2];
+    MathExtraKokkos::sub3(y1,y0,s2s);
+    double len = MathExtraKokkos::len3(s2s);
+    MathExtraKokkos::sub3(y0,xcm0,delta);
+    double dist = MathExtraKokkos::len3(delta);
+    MathExtraKokkos::sub3(y1,xcm0,delta);
+    double dist1 = MathExtraKokkos::len3(delta);
+    dist = ((dist > dist1) ? dist : dist1) + 0.5*len;
+    double dev = 0.125*ang*ang*dist + 0.25*ang*MathExtraKokkos::len3(u)*tsub;
+    if (!moving_dip(start,stop,t0,tsub,v0,v1,v2,norm,xcm0,vcm,omega,
+                    y0,y1,f0,f1,dev,param)) return false;
+    side = OUTSIDE;
+    return true;
+  }
 
   MathExtraKokkos::sub3(v0,y0,delta);
   MathExtraKokkos::sub3(y1,y0,s2s);
@@ -2067,7 +2192,8 @@ bool moving_element_hit(double *start, double *stop,
     MathExtraKokkos::sub3(y0,xcm0,delta);
     double dist = MathExtraKokkos::len3(delta);
     MathExtraKokkos::sub3(y1,xcm0,delta);
-    dist = MAX(dist,MathExtraKokkos::len3(delta)) + 0.5*len;
+    double dist1 = MathExtraKokkos::len3(delta);
+    dist = ((dist > dist1) ? dist : dist1) + 0.5*len;
     double dev = 0.125*ang*ang*dist + 0.25*ang*MathExtraKokkos::len3(u)*tsub;
     double margin = EXACTSAFE*dev*(1.0 + len/fabs(f1-f0));
     if (out > margin) return false;

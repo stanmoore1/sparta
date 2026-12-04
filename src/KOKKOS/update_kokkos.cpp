@@ -2220,6 +2220,45 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
             }
           }
 
+          // (c) a chord hit off its element with no exact crossing in the
+          //     cell is dropped when the path starts off the body and the
+          //     parity of the chord's crossings of the body's elements in
+          //     the cell is even, as in Update::move()
+
+          if (bsurf < 0 && offchord && !others &&
+              (exclude < 0 || d_rigidmap(exclude) != minbody)) {
+            double zz0[3],zz1[3],xcc[3],pp;
+            int ss;
+            for (int k = 0; k < 3; k++) {
+              bx[k] = d_rigidbody(minbody,k);
+              bv[k] = d_rigidbody(minbody,3+k);
+              bw[k] = d_rigidbody(minbody,6+k);
+            }
+            GeometryKokkos::body_frame_path(x,xnew,dt-dtremain,dtsurf,
+                                            bx,bv,bw,zz0,zz1);
+            if (DIM == 2) zz0[2] = zz1[2] = 0.0;
+            int ncross = 0;
+            for (int m = 0; m < nsurf; m++) {
+              if (m < ncut) isurf = d_csurfs_move.entries(csurfs_begin + m);
+              else isurf = d_swelem(extraoff + m - ncut);
+              if (d_rigidmap(isurf) != minbody) continue;
+              if (DIM == 3) {
+                tri = &d_tris[isurf];
+                if (GeometryKokkos::line_tri_intersect_noeps(zz0,zz1,tri->p1,
+                                                             tri->p2,tri->p3,
+                                                             tri->norm,xcc,pp,
+                                                             ss)) ncross++;
+              } else {
+                line = &d_lines[isurf];
+                if (GeometryKokkos::line_line_intersect_noeps(zz0,zz1,line->p1,
+                                                              line->p2,
+                                                              line->norm,xcc,
+                                                              pp,ss)) ncross++;
+              }
+            }
+            if (ncross % 2 == 0) cflag = 0;
+          }
+
           if (bsurf >= 0 && (bparam < minparam || (offchord && !others))) {
             cflag = 1;
             minmoving = 1;

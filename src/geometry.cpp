@@ -1320,6 +1320,133 @@ static bool element_contains(double *y, double *v0, double *v1, double *v2,
      path) and side as from the static tests
 ------------------------------------------------------------------------- */
 
+/* ----------------------------------------------------------------------
+   a path which starts and ends in front of the plane of an element of a
+     rotating body (f0 > 0, f1 > 0) can still dip through it within the
+     step: the exact mapped path departs from the chord between its ends
+     by up to DEV, and a grazing path cut through by that departure
+     crosses the plane twice, in and back out.  the chord, and the
+     single-crossing test of moving_element_hit(), see neither crossing,
+     so without this test a grazing particle the rotating surface reaches
+     is missed, and which ones are missed depends on their direction
+     relative to the rotation
+   method: as moving_reentry(), mirrored: a cubic Hermite model of f(h)
+     from the exact values and slopes at the two ends locates the
+     interior minimum; if f evaluated exactly there is negative, the
+     inward crossing is bracketed by f(0) > 0 > f(hm) and found by
+     safeguarded Newton iteration on the exact path; it is a hit if the
+     crossing lies within the element
+   dev = bound on the departure of the exact path from the chord; a path
+     whose nearer end is more than EXACTSAFE*dev in front of the plane
+     cannot reach it
+   return TRUE if hit, with param (fraction of the path) of the crossing
+------------------------------------------------------------------------- */
+
+static bool moving_dip(double *start, double *stop,
+                       double t0, double tsub,
+                       double *v0, double *v1, double *v2, double *norm,
+                       double *xcm0, double *vcm, double *omega,
+                       double *y0, double *y1, double f0, double f1,
+                       double dev, double &param)
+{
+  double x[3],y[3],dy[3],u[3],delta[3];
+
+  double fnear = (f0 < f1) ? f0 : f1;
+  if (fnear > EXACTSAFE*dev) return false;
+
+  u[0] = (stop[0]-start[0])/tsub - vcm[0];
+  u[1] = (stop[1]-start[1])/tsub - vcm[1];
+  u[2] = (stop[2]-start[2])/tsub - vcm[2];
+
+  body_frame_state(start,u,t0,xcm0,vcm,omega,y,dy);
+  double g0 = tsub*MathExtra::dot3(dy,norm);
+  body_frame_state(stop,u,t0+tsub,xcm0,vcm,omega,y,dy);
+  double g1 = tsub*MathExtra::dot3(dy,norm);
+
+  // Hermite model p(h) = f0 + g0 h + a2 h^2 + a3 h^3, its smallest value
+  //   at a root of p'(h) inside (0,1)
+
+  double a2 = 3.0*(f1-f0) - 2.0*g0 - g1;
+  double a3 = 2.0*(f0-f1) + g0 + g1;
+
+  double roots[2];
+  int nroot = 0;
+  if (a3 == 0.0) {
+    if (a2 != 0.0) roots[nroot++] = -0.5*g0/a2;
+  } else {
+    double disc = a2*a2 - 3.0*a3*g0;
+    if (disc >= 0.0) {
+      double sq = sqrt(disc);
+      roots[nroot++] = (-a2 + sq) / (3.0*a3);
+      roots[nroot++] = (-a2 - sq) / (3.0*a3);
+    }
+  }
+
+  double hm = -1.0;
+  double pm = fnear;
+  for (int k = 0; k < nroot; k++) {
+    double r = roots[k];
+    if (r <= 0.0 || r >= 1.0) continue;
+    double p = f0 + r*(g0 + r*(a2 + r*a3));
+    if (p < pm) {
+      hm = r;
+      pm = p;
+    }
+  }
+  if (hm < 0.0) return false;
+
+  // exact f at the model's minimum
+
+  x[0] = start[0] + hm*(stop[0]-start[0]);
+  x[1] = start[1] + hm*(stop[1]-start[1]);
+  x[2] = start[2] + hm*(stop[2]-start[2]);
+  body_frame_state(x,u,t0+hm*tsub,xcm0,vcm,omega,y,dy);
+  MathExtra::sub3(y,v0,delta);
+  double fm = MathExtra::dot3(delta,norm);
+  if (fm >= 0.0) return false;
+
+  // inward crossing bracketed by f(0) > 0 > f(hm)
+
+  double lo = 0.0;
+  double hi = hm;
+  double hh = hm*f0/(f0-fm);
+
+  for (int iter = 0; iter < MAXREENTRY; iter++) {
+    x[0] = start[0] + hh*(stop[0]-start[0]);
+    x[1] = start[1] + hh*(stop[1]-start[1]);
+    x[2] = start[2] + hh*(stop[2]-start[2]);
+    body_frame_state(x,u,t0+hh*tsub,xcm0,vcm,omega,y,dy);
+    MathExtra::sub3(y,v0,delta);
+    double f = MathExtra::dot3(delta,norm);
+    if (f == 0.0) break;
+    if (f > 0.0) lo = hh;
+    else hi = hh;
+
+    double df = tsub*MathExtra::dot3(dy,norm);
+    double hnew = (df != 0.0) ? hh - f/df : 0.5*(lo+hi);
+    if (fabs(hnew-hh) <= EPSREFINE) {
+      hh = hnew;
+      break;
+    }
+    if (hnew <= lo || hnew >= hi) hnew = 0.5*(lo+hi);
+    if (hi-lo <= EPSREFINE) {
+      hh = hnew;
+      break;
+    }
+    hh = hnew;
+  }
+
+  x[0] = start[0] + hh*(stop[0]-start[0]);
+  x[1] = start[1] + hh*(stop[1]-start[1]);
+  x[2] = start[2] + hh*(stop[2]-start[2]);
+  body_frame_point(x,t0+hh*tsub,xcm0,vcm,omega,y);
+  if (v2 == nullptr) y[2] = 0.0;
+  if (!element_contains(y,v0,v1,v2,norm)) return false;
+
+  param = hh;
+  return true;
+}
+
 static bool moving_element_hit(double *start, double *stop,
                                double t0, double tsub,
                                double *v0, double *v1, double *v2,
@@ -1336,8 +1463,30 @@ static bool moving_element_hit(double *start, double *stop,
   double f1 = MathExtra::dot3(norm,delta);
 
   if (f0 < 0.0 && f1 < 0.0) return false;
-  if (f0 > 0.0 && f1 > 0.0) return false;
   if (f0 == 0.0 && f1 == 0.0) return false;
+
+  // a path in front of the plane at both ends: only a dip through it
+
+  if (f0 > 0.0 && f1 > 0.0) {
+    if (tsub == 0.0) return false;
+    if (omega[0] == 0.0 && omega[1] == 0.0 && omega[2] == 0.0) return false;
+    double ang = MathExtra::len3(omega)*tsub;
+    u[0] = (stop[0]-start[0])/tsub - vcm[0];
+    u[1] = (stop[1]-start[1])/tsub - vcm[1];
+    u[2] = (stop[2]-start[2])/tsub - vcm[2];
+    MathExtra::sub3(y1,y0,s2s);
+    double len = MathExtra::len3(s2s);
+    MathExtra::sub3(y0,xcm0,delta);
+    double dist = MathExtra::len3(delta);
+    MathExtra::sub3(y1,xcm0,delta);
+    double dist1 = MathExtra::len3(delta);
+    dist = ((dist > dist1) ? dist : dist1) + 0.5*len;
+    double dev = 0.125*ang*ang*dist + 0.25*ang*MathExtra::len3(u)*tsub;
+    if (!moving_dip(start,stop,t0,tsub,v0,v1,v2,norm,xcm0,vcm,omega,
+                    y0,y1,f0,f1,dev,param)) return false;
+    side = OUTSIDE;
+    return true;
+  }
 
   // crossing of the plane by the chord, as the static tests compute it
 
@@ -1360,7 +1509,8 @@ static bool moving_element_hit(double *start, double *stop,
     MathExtra::sub3(y0,xcm0,delta);
     double dist = MathExtra::len3(delta);
     MathExtra::sub3(y1,xcm0,delta);
-    dist = MAX(dist,MathExtra::len3(delta)) + 0.5*len;
+    double dist1 = MathExtra::len3(delta);
+    dist = ((dist > dist1) ? dist : dist1) + 0.5*len;
     double dev = 0.125*ang*ang*dist + 0.25*ang*MathExtra::len3(u)*tsub;
     double margin = EXACTSAFE*dev*(1.0 + len/fabs(f1-f0));
     if (out > margin) return false;

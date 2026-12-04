@@ -418,9 +418,14 @@ recovers the grazing particles the chord misses, and the entry through
 the neighbor at a reflex edge.  Where the chord's hit lies off its
 element on the exact path (the chord crossed an element the particle
 does not), the earliest exact crossing is taken even if it is later,
-provided nothing else in the cell can be hit; if there is no exact
-crossing at all, the chord's hit stands, which keeps convex edges
-watertight.
+provided nothing else in the cell can be hit.  If there is no exact
+crossing at all, the chord's hit is dropped as a near miss when the
+particle started the step away from the body and the chord's crossings
+of the body's elements in the cell are even in number, so that the
+particle ends the segment outside the body; otherwise it stands, which
+keeps convex edges watertight.  The exact test also finds a grazing
+path that dips through the plane of an element and back out within the
+step, which neither the chord nor a single-crossing test can see.
 
 A path which starts *on* the body, i.e. the rest of the step of a
 particle the body has just reflected, needs one more test.  Seen from

@@ -1428,8 +1428,8 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
             //       path (the chord crossed an element the path does not),
             //       takes the earliest exact hit even if it is later, when
             //       nothing else in the cell can be hit in between; with no
-            //       exact hit the chord's hit stands, which keeps convex
-            //       edges watertight
+            //       exact hit the chord's hit stands only if the particle
+            //       would otherwise end inside the body (see (c) below)
 
             if (RIGID && DIM > 1) {
               int offchord = 0;
@@ -1517,6 +1517,45 @@ template < int DIM, int SURF, int OPT, int RIGID > void Update::move()
                   bvwall[1] = vwallhit[1];
                   bvwall[2] = vwallhit[2];
                 }
+              }
+
+              // (c) a chord hit off its element with no exact crossing in
+              //     the cell is a grazing path the chord cut through, unless
+              //     the particle would end the segment inside the body (a
+              //     crossing the exact tests cannot resolve, e.g. at an
+              //     edge).  for a path that starts outside the body, the
+              //     parity of the chord's crossings of the body's elements
+              //     in the cell (exact tests, no tolerance) tells which:
+              //     drop the hit only for an even count, so no particle can
+              //     be left inside the body.  a path starting on the body
+              //     keeps the chord's hit
+
+              if (bsurf < 0 && offchord && !others &&
+                  (exclude < 0 || rigidmap[exclude] != minbody)) {
+                double zz0[3],zz1[3],xcc[3],pp;
+                int ss;
+                Geometry::body_frame_path(x,xnew,dt-dtremain,dtsurf,
+                                          fixrigid->xcm[minbody],
+                                          fixrigid->vcm[minbody],
+                                          fixrigid->omega[minbody],zz0,zz1);
+                if (DIM == 2) zz0[2] = zz1[2] = 0.0;
+                int ncross = 0;
+                for (m = 0; m < nsurf; m++) {
+                  isurf = csurfs[m];
+                  if (rigidmap[isurf] != minbody) continue;
+                  if (DIM == 3) {
+                    tri = &tris[isurf];
+                    if (Geometry::line_tri_intersect_noeps(zz0,zz1,tri->p1,tri->p2,
+                                                           tri->p3,tri->norm,
+                                                           xcc,pp,ss)) ncross++;
+                  } else {
+                    line = &lines[isurf];
+                    if (Geometry::line_line_intersect_noeps(zz0,zz1,line->p1,
+                                                            line->p2,line->norm,
+                                                            xcc,pp,ss)) ncross++;
+                  }
+                }
+                if (ncross % 2 == 0) cflag = 0;
               }
 
               if (bsurf >= 0 && (bparam < minparam || (offchord && !others))) {
