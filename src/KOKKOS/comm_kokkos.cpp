@@ -188,8 +188,17 @@ int CommKokkos::migrate_particles(int nmigrate, int *plist, const DAT::t_int_1d 
 
   IrregularKokkos* iparticle_kk = (IrregularKokkos*) iparticle;
 
+  // global comm/probe yes: counts travel inside the data messages,
+  //   so probe_send_uniform() packs and sends everything now and returns
+  //   nrecv; probe_recv_uniform() receives below, after the particle list
+  //   is grown.  Needs the neighbor plan (comm/style neigh, clumped grid).
+
+  const int probe_flag = neighflag && commprobeflag;
+
   int nrecv;
-  if (neighflag) {
+  if (probe_flag)
+    nrecv = iparticle_kk->probe_send_uniform(d_sbuf,nbytes_total,nsend,pproc);
+  else if (neighflag) {
     if (sparta->kokkos->comm_batch_flag)
       nrecv = iparticle_kk->augment_data_uniform_batch(nsend,pproc);
     else
@@ -222,7 +231,8 @@ int CommKokkos::migrate_particles(int nmigrate, int *plist, const DAT::t_int_1d 
 
     char *d_pdest = (char *) (d_particles.data()+particle->nlocal);
     DAT::t_char_1d d_pbuf(d_pdest,(size_t)nrecv*nbytes_total);
-    iparticle_kk->exchange_uniform(d_sbuf,nbytes_total,d_pdest,d_pbuf);
+    if (probe_flag) iparticle_kk->probe_recv_uniform(d_pdest,d_pbuf);
+    else iparticle_kk->exchange_uniform(d_sbuf,nbytes_total,d_pdest,d_pbuf);
   } else {
 
     // custom attributes: receive into rbuf, then unpack particle by particle
@@ -235,7 +245,8 @@ int CommKokkos::migrate_particles(int nmigrate, int *plist, const DAT::t_int_1d 
                               (bigint)(BUFFACTOR*maxrecvbuf));
 
     nlocal = particle->nlocal;
-    iparticle_kk->exchange_uniform(d_sbuf,nbytes_total,(char *)d_rbuf.data(),d_rbuf);
+    if (probe_flag) iparticle_kk->probe_recv_uniform((char *)d_rbuf.data(),d_rbuf);
+    else iparticle_kk->exchange_uniform(d_sbuf,nbytes_total,(char *)d_rbuf.data(),d_rbuf);
 
     // no fence after the unpack: later kernels are ordered after it,
     //   host access to particles goes through a DualView sync, which fences,

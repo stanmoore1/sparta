@@ -11,7 +11,7 @@ global command
    global keyword values ...
 
 * one or more keyword/value pairs
-* keyword = *fnum* or *nrho* or *vstream* or *temp* or *field* or *surfs* or *surfgrid* or *surfmax* or *splitmax* or *surftally* or *gridcut* or *comm/sort* or *comm/style* or *weight* or *particle/reorder* or *mem/limit*
+* keyword = *fnum* or *nrho* or *vstream* or *temp* or *field* or *surfs* or *surfgrid* or *surfmax* or *splitmax* or *surftally* or *gridcut* or *comm/sort* or *comm/probe* or *comm/style* or *weight* or *particle/reorder* or *mem/limit*
   
   .. parsed-literal::
   
@@ -56,6 +56,9 @@ global command
          cutoff = acquire ghost cells up to this far away (distance units)
        comm/sort value = yes or no
          yes/no = sort incoming messages by proc ID if yes, else no sort
+       comm/probe value = yes or no
+         yes = send particle counts inside the migration messages (KOKKOS package)
+         no = exchange particle counts in separate messages first
        comm/style value = neigh or all
          neigh = setup particle comm with subset of near-neighbor processor
          all = allow particle comm with potentially any processor
@@ -293,6 +296,22 @@ same number of processors.  Without sorting, messages may arrive in a
 randomized order, which means lists of particles and grid cells end up
 in a different order leading to statistical differences between runs.
 
+The *comm/probe* keyword changes how particles are migrated to
+neighboring processors each timestep.  With the default *no*\ , each
+processor first sends every neighbor a small message with the number of
+particles it will send, waits for the counts from its neighbors, and
+then sends the particles.  With *yes*\ , each processor sends exactly one
+message to every neighbor, empty if it has no particles for that
+neighbor, and the receiver finds the size of each message with
+MPI_Mprobe before receiving it.  This halves the number of messages and
+removes one round of communication per timestep, which can reduce
+communication time on networks with higher latency.  It also implies the
+batched sends of the :doc:`package kokkos <package>` *comm/batch yes*
+option.  It is currently used only by the KOKKOS package with
+*package kokkos comm threaded* (the default on GPUs), and only when
+particle communication uses the near-neighbor plan (*comm/style neigh*
+with a clumped grid decomposition); otherwise it is ignored.
+
 The *comm/style* keyword determines the style of particle
 communication that is performed to migrate particles every step.  The
 most efficient method is typically for each processor to exchange
@@ -491,7 +510,7 @@ defined, e.g. via the :doc:`read\_surf <read_surf>` command.
 The keyword defaults are fnum = 1.0, nrho = 1.0, vstream = 0.0 0.0
 0.0, temp = 273.15, field = none, surfs = explicit, surfgrid = auto,
 surfmax = 100, splitmax = 10, surftally = auto,
-gridcut = -1.0, comm/sort = no, comm/style = neigh, weight = cell
+gridcut = -1.0, comm/sort = no, comm/probe = no, comm/style = neigh, weight = cell
 none, particle/reorder = 0, mem/limit = 0, optmove = no.
 
 

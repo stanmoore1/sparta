@@ -49,13 +49,14 @@ int compare_standalone(const void *, const void *);
 //   MPI keeps messages between one pair of procs with the same tag in order
 // this is what lets augment_data_uniform_batch() drop the MPI_Barrier
 
-enum{TAG_BATCH_COUNT=2,TAG_BATCH_DATA=3};
+enum{TAG_BATCH_COUNT=2,TAG_BATCH_DATA=3,TAG_PROBE=4};
 
 /* ---------------------------------------------------------------------- */
 
 IrregularKokkos::IrregularKokkos(SPARTA *sparta) : Irregular(sparta)
 {
   request_send = new MPI_Request[nprocs];
+  message = new MPI_Message[nprocs];
   batch_sendptr = NULL;
 }
 
@@ -66,6 +67,7 @@ IrregularKokkos::~IrregularKokkos()
   if (copymode) return;
 
   delete [] request_send;
+  delete [] message;
 
   memoryKK->destroy_kokkos(k_index_send,index_send);
   index_send = NULL;
@@ -583,6 +585,118 @@ KOKKOS_INLINE_FUNCTION
 void IrregularKokkos::operator()(TagIrregularPackBufferBatch, const int &i) const {
   const int m = d_index_send[i];
   memcpy(&d_batchbuf[(bigint)i*nbytes],&d_sendbuf[(bigint)m*nbytes],nbytes);
+}
+
+/* ----------------------------------------------------------------------
+   first half of particle migration with global comm/probe yes
+   replaces augment_data_uniform() + the send side of exchange_uniform()
+   uses the neighbor plan built by create_procs(): every step, exactly one
+     message goes to each proc in proc_send, empty if it has no datums, so
+     a receiver needs no separate count exchange and no barrier:
+     MPI_Mprobe() on each proc in proc_recv finds that proc's message and
+     its size; dedicated tag TAG_PROBE and named sources keep it from
+     matching any other message, and MPI keeps messages between one pair
+     of procs with the same tag in order
+   d_sendbuf_in = datums to send, nbytes_in = size of each datum,
+     n = # of datums, proclist = proc to send each datum to
+   all sends are posted here and completed in probe_recv_uniform()
+   return total # of datums I will recv, including any to self,
+     so the caller can grow its receive buffer before probe_recv_uniform()
+------------------------------------------------------------------------- */
+
+int IrregularKokkos::probe_send_uniform(DAT::t_char_1d d_sendbuf_in, int nbytes_in,
+                                        int n, int *proclist)
+{
+  nbytes = nbytes_in;
+  d_sendbuf = d_sendbuf_in;
+
+  // num_send, num_self, index_send, index_self for this step
+
+  augment_plan_uniform(n,proclist);
+
+  // pack all messages with one kernel and fence once (covers any kernel
+  //   still writing the receive buffer, e.g. compress_migrate())
+
+  pack_batch();
+
+  MPI_Datatype datum_type = uniform_datum_type(nbytes);
+
+  bigint offset_bytes = 0;
+  for (int isend = 0; isend < nsend; isend++) {
+    MPI_Isend(batch_sendptr+offset_bytes,num_send[isend],datum_type,
+              proc_send[isend],TAG_PROBE,world,&request_send[isend]);
+    offset_bytes += (bigint)num_send[isend]*nbytes;
+  }
+
+  // find each incoming message and its size, in proc_recv order
+  // the messages are received later, in probe_recv_uniform()
+
+  MPI_Status probe_status;
+  nrecvdatum = num_self;
+  for (int irecv = 0; irecv < nrecv; irecv++) {
+    MPI_Mprobe(proc_recv[irecv],TAG_PROBE,world,&message[irecv],&probe_status);
+    MPI_Get_count(&probe_status,datum_type,&num_recv[irecv]);
+    nrecvdatum += num_recv[irecv];
+  }
+
+  return nrecvdatum;
+}
+
+/* ----------------------------------------------------------------------
+   second half of particle migration with global comm/probe yes
+   receive the messages probed by probe_send_uniform() into recvbuf,
+     self datums first, then each proc in proc_recv order (the same layout
+     exchange_uniform() produces), and complete the sends
+   d_recvbuf_ptr / d_recvbuf_in = where received datums go, as for
+     exchange_uniform()
+------------------------------------------------------------------------- */
+
+void IrregularKokkos::probe_recv_uniform(char *d_recvbuf_ptr, DAT::t_char_1d d_recvbuf_in)
+{
+  d_recvbuf = d_recvbuf_in;
+
+  const int gpu_aware_flag = sparta->kokkos->gpu_aware_flag;
+  const bigint selfbytes = (bigint)num_self*nbytes;
+  const bigint recvbytes = (bigint)nrecvdatum*nbytes;
+  MPI_Datatype datum_type = uniform_datum_type(nbytes);
+
+  // not GPU-aware: receive into a pinned host buffer, grown only as needed
+  // pack_batch() fenced this step, so no copy from the last step still reads it
+
+  if (!gpu_aware_flag && recvbytes > (bigint)h_recvbuf.extent(0))
+    h_recvbuf = t_char_1d_pinned(Kokkos::view_alloc("irregular:recvbuf:host",
+                                                    Kokkos::WithoutInitializing),
+                                 (bigint)(BUFFACTOR*recvbytes));
+
+  // receive every probed message, empty ones included, into place
+
+  char *recvptr = gpu_aware_flag ? d_recvbuf_ptr : h_recvbuf.data();
+  bigint offset = selfbytes;
+  for (int irecv = 0; irecv < nrecv; irecv++) {
+    MPI_Imrecv(recvptr+offset,num_recv[irecv],datum_type,&message[irecv],
+               &request[irecv]);
+    offset += (bigint)num_recv[irecv]*nbytes;
+  }
+
+  // copy datums to self, on the device, into the start of recvbuf
+
+  if (num_self) {
+    k_index_self.sync_device();
+    copymode = 1;
+    Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagIrregularUnpackBufferSelf>(0,num_self),*this);
+    copymode = 0;
+  }
+
+  if (nrecv) MPI_Waitall(nrecv,request,status);
+  if (nsend) MPI_Waitall(nsend,request_send,MPI_STATUSES_IGNORE);
+
+  // not GPU-aware: queue the copy of only the received bytes to the device
+
+  if (!gpu_aware_flag && recvbytes > selfbytes) {
+    const std::pair<size_t,size_t> range((size_t)selfbytes,(size_t)recvbytes);
+    Kokkos::deep_copy(DeviceType(),Kokkos::subview(d_recvbuf,range),
+                      Kokkos::subview(h_recvbuf,range));
+  }
 }
 
 /* ----------------------------------------------------------------------

@@ -30,6 +30,10 @@ class Comm : protected Pointers {
   int commpartstyle;                // 1 for neighbor, 0 for all
                                     //   changes how irregular comm for
                                     //   particles is performed
+  int commprobeflag;                // 1 to send particle counts inside the
+                                    //   data messages, found by MPI_Mprobe,
+                                    //   instead of a separate count exchange
+                                    //   (KOKKOS package, comm threaded)
 
   Comm(class SPARTA *);
   ~Comm();

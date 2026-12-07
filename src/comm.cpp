@@ -45,6 +45,7 @@ Comm::Comm(SPARTA *sparta) : Pointers(sparta)
   ncomm = 0;
   commsortflag = 0;
   commpartstyle = 1;
+  commprobeflag = 0;
 
   neighflag = 0;
   neighlist = NULL;

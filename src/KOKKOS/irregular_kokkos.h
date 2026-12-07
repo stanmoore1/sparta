@@ -36,6 +36,10 @@ class IrregularKokkos : public Irregular {
   int augment_data_uniform_batch(int, int *);
   void exchange_uniform(DAT::t_char_1d, int, char *, DAT::t_char_1d);
 
+  // global comm/probe yes: one message per neighbor, counts found by probe
+  int probe_send_uniform(DAT::t_char_1d, int, int, int *);
+  void probe_recv_uniform(char *, DAT::t_char_1d);
+
   KOKKOS_INLINE_FUNCTION
   void operator()(TagIrregularPackBuffer, const int&) const;
 
@@ -73,6 +77,7 @@ class IrregularKokkos : public Irregular {
   DAT::t_char_1d d_batchbuf;
   t_char_1d_pinned h_batchbuf;
   MPI_Request *request_send;   // requests for the batched sends
+  MPI_Message *message;        // probed messages, for global comm/probe yes
   char *batch_sendptr;         // d_batchbuf, or h_batchbuf if not GPU-aware
 
   void pack_batch();
