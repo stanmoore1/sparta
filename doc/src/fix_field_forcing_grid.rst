@@ -17,8 +17,8 @@ fix field/forcing/grid/kk command
 * field/forcing/grid = style name of this fix command
 * epsilon = forcing intensity (acceleration\^2 \* time units, see below)
 * tau = correlation time of the forcing (time units)
-* Nk = number of forced wave vectors
-* kx1 ky1 kz1 ... = Nk wave vectors, each given as 3 integer mode numbers
+* ``Nk`` = number of forced wave vectors
+* ``kx1 ky1 kz1 ...`` = ``Nk`` wave vectors, each given as 3 integer mode numbers
 
 **Examples:**
 
@@ -53,7 +53,7 @@ perturbs its straight-line motion:
    vnew = v + dt\*a
 
 The acceleration field is a sum of Fourier modes, one for each of the
-*Nk* specified wave vectors:
+``Nk`` specified wave vectors:
 
 
 .. parsed-literal::
@@ -62,16 +62,17 @@ The acceleration field is a sum of Fourier modes, one for each of the
 
 where the sum is over the wave vectors *k* and F_k is a complex vector
 of Fourier coefficients for mode *k*.  Each wave vector is specified as
-3 integer mode numbers (nx,ny,nz) and corresponds to the physical wave
-vector k = 2 PI (nx/Lx, ny/Ly, nz/Lz), where Lx,Ly,Lz are the box
-lengths.  Using integer mode numbers ensures the field is periodic
-across the simulation box.  A mode (nx,ny,nz) and its negative
-(-nx,-ny,-nz) describe the same mode, so only one of the two should be
-listed.
+3 integer mode numbers :math:`(n_x,n_y,n_z)` and corresponds to the
+physical wave vector :math:`k = 2\pi (n_x/L_x, n_y/L_y, n_z/L_z)`,
+where :math:`L_x,L_y,L_z` are the box lengths.  Using integer mode
+numbers ensures the field is periodic across the simulation box.  A
+mode :math:`(n_x,n_y,n_z)` and its negative :math:`(-n_x,-n_y,-n_z)`
+describe the same mode, so only one of the two should be listed.
 
 Each Cartesian component of the real and imaginary part of the
-unprojected coefficients f_k is an independent Ornstein-Uhlenbeck (OU)
-random process with correlation time *tau*.  When the field is updated,
+coefficients f_k, before the projection described below, is an
+independent Ornstein-Uhlenbeck (OU) random process with correlation
+time *tau*.  When the field is updated,
 the coefficients are advanced over the elapsed time interval dt since
 the last update by
 
@@ -101,11 +102,15 @@ grid cell, once every *Nfreq* timesteps, as specified by the
 :doc:`global field grid <global>` command.  The field is constant in
 between.  *Nfreq* must be > 0, since the field is time dependent.  The
 explicit OU update above is accurate when the update interval
-*Nfreq*\*dt is small compared to *tau*, and it is unstable for an
-interval larger than 2\*\ *tau*.  A warning is printed if the interval
-is larger than *tau*.  The elapsed time is the simulation time, so the
-update remains consistent if the timestep size is changed, e.g. by the
-:doc:`fix dt/reset <fix_dt_reset>` command.
+*Nfreq*\*dt is small compared to *tau*.  It is unstable for an interval
+of 2\*\ *tau* or more, which is an error.  A warning is printed if the
+interval is larger than *tau*.  The elapsed time dt is the simulation
+time that passed while running, so it remains correct if the timestep
+size is changed during a run by the :doc:`fix dt/reset <fix_dt_reset>`
+command or between runs by the :doc:`timestep <timestep>` command.
+Resetting the timestep number between runs with the
+:doc:`reset_timestep <reset_timestep>` command does not advance the
+forcing.
 
 For 2d simulations, the z mode number of every wave vector must be 0,
 and only the x and y components of the field are applied to particles.
@@ -120,10 +125,11 @@ adaptation, the field is re-evaluated for the new set of owned grid
 cells from the current coefficients.  This does not advance the
 coefficients.
 
-Note that the values of *epsilon* and *tau*, and so the strength of
-the field, are in units of acceleration (distance/time\^2, see the
-:doc:`units <units>` command), not force.  The field acts on all
-particle species equally, irrespective of their mass.
+Note that the field values are in units of acceleration
+(distance/time\^2, see the :doc:`units <units>` command), not force.
+Accordingly *tau* is in time units and *epsilon* in units of
+acceleration\^2 \* time.  The field acts on all particle species
+equally, irrespective of their mass.
 
 
 ----------
@@ -148,8 +154,10 @@ by various output commands on any timestep, e.g. by the :doc:`dump grid
 acceleration at the center point of each grid cell.  The number of rows
 in the array is the number of grid cells this processor owns.  The
 array always has 3 columns.  For 2d simulations the third (z) column is
-zero.  The values are zero until the field is first updated during the
-first run after the fix is defined.
+zero.  For a newly defined fix, the values are zero until the field is
+first updated during the first run.  For a fix whose state was restored
+from a restart file, the field is evaluated from the restored
+coefficients at the start of the first run.
 
 
 ----------
