@@ -9,6 +9,10 @@
 
 #ifndef KOKKOS_SCATTER_VIEW_HPP
 #define KOKKOS_SCATTER_VIEW_HPP
+
+// The duplicated ScatterView indexes its buffer with 64-bit offsets (patch on
+// top of Kokkos 5.3.1, see kokkos/kokkos issue about 64-bit View indexing).
+#define KOKKOS_IMPL_SCATTER_VIEW_DUPLICATED_INT64_OFFSETS
 #ifndef KOKKOS_IMPL_PUBLIC_INCLUDE
 #define KOKKOS_IMPL_PUBLIC_INCLUDE
 #define KOKKOS_IMPL_PUBLIC_INCLUDE_NOTDEFINED_SCATTERVIEW
@@ -1124,7 +1128,11 @@ class ScatterView<DataType, Kokkos::LayoutRight, DeviceType, Op,
   template <typename... Args>
   KOKKOS_FORCEINLINE_FUNCTION original_reference_type at(int rank,
                                                          Args... args) const {
-    return internal_view(rank, args...);
+    // The duplicated buffer holds one copy of the View per thread, so it can
+    // exceed 2^31 elements although the View does not.  View::operator()
+    // computes the offset in the common type of the indices, so pass the
+    // thread index as int64_t to compute it in 64-bit arithmetic.
+    return internal_view(static_cast<int64_t>(rank), args...);
   }
 
  protected:
@@ -1365,7 +1373,9 @@ class ScatterView<DataType, Kokkos::LayoutLeft, DeviceType, Op,
   template <typename... Args>
   KOKKOS_FORCEINLINE_FUNCTION original_reference_type at(int thread_id,
                                                          Args... args) const {
-    return internal_view(args..., thread_id);
+    // See the LayoutRight specialization: compute the offset into the
+    // duplicated buffer in 64-bit arithmetic.
+    return internal_view(args..., static_cast<int64_t>(thread_id));
   }
 
  protected:

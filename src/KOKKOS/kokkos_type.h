@@ -319,13 +319,16 @@ typedef typename tdual_##SUFFIX::VIEW##_const_randomread t_##SUFFIX##_randomread
 #endif
 
 // TEMPORARY WORKAROUND (KK_SCATTER_INDEX): Kokkos::Experimental::ScatterView
-//   does not accept views with an explicit index type, and the duplicated
-//   ScatterView (host backends) indexes nthreads x the original view with
-//   32-bit arithmetic.  Until it does, the 64-bit views behind ScatterViews
-//   are wrapped in a regular ScatterView, and every access to one is indexed
-//   with a first index of this type, which makes Kokkos compute the offset in
-//   64-bit arithmetic (the common type of the indices).  Revert by grepping
-//   for KK_SCATTER_INDEX once ScatterView supports an explicit index type.
+//   does not accept views with an explicit index type.  Until it does, the
+//   64-bit views behind ScatterViews are wrapped in a regular ScatterView,
+//   and every access to one is indexed with a first index of this type,
+//   which makes Kokkos compute the offset in 64-bit arithmetic (the common
+//   type of the indices).  Revert by grepping for KK_SCATTER_INDEX once
+//   ScatterView supports an explicit index type.
+// the duplicated ScatterView (host backends) holds nthreads x the view, so it
+//   can exceed 2^31 elements in any build; the bundled Kokkos indexes it with
+//   64-bit offsets (KOKKOS_IMPL_SCATTER_VIEW_DUPLICATED_INT64_OFFSETS), while
+//   with another Kokkos only SPARTA_BIGBIG builds get them, from this type
 
 #ifdef SPARTA_BIGBIG
 typedef int64_t kk_scatter_index;
