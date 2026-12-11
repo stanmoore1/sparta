@@ -269,7 +269,6 @@ default_run_only_ignore_warnings = [
 ### constants
 #====================================================
 fail_pattern = re.compile("FAIL");
-warn_pattern = re.compile("WARNING");
 
 #====================================================
 ### date
@@ -1006,8 +1005,6 @@ if __name__ == '__main__':
 
   nfails = 0
   fail_list = []
-  nwarnings = 0
-  warn_list = []
   run_only_list = []
   rebless_list = []
 
@@ -1022,9 +1019,6 @@ if __name__ == '__main__':
     if (fail_pattern.search(msg)) :
       nfails += 1
       fail_list.append(test)
-    elif (warn_pattern.search(msg)) :
-      nwarnings += 1
-      warn_list.append(test)
     print(msg)
     sys.stdout.flush()
 
@@ -1054,9 +1048,5 @@ if __name__ == '__main__':
     print("\nRun-only file entries that matched no test:")
     for name in unused:
       print(name)
-  if (nwarnings > 0):
-    print("\n!!! Warnings were generated in the following tests")
-    for test in warn_list:
-      print(test)
   print("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
   sys.stdout.flush()
