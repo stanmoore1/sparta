@@ -237,7 +237,7 @@ class CollideVSSKokkos : public CollideVSS {
 
   t_particle_1d d_particles;
   t_species_1d_const d_species;
-  DAT::t_int_2d d_plist;
+  DAT::t_int_2d_big d_plist;
 
   // group collision scratch (ngroups > 1)
   DAT::t_int_1d d_species2group;
@@ -248,8 +248,8 @@ class CollideVSSKokkos : public CollideVSS {
   //   than the cell does -- and d_p2g is the reverse map the host keeps in
   //   Collide::p2g, needed so a swap-remove can fix the moved entry's owner.
 
-  Kokkos::View<int***,DeviceType> d_glist;   // (cell, group, k) -> plist index
-  Kokkos::View<int***,DeviceType> d_p2g;     // (cell, plist index) -> group, k
+  DAT::t_int_3d_big d_glist;   // (cell, group, k) -> plist index
+  DAT::t_int_3d_big d_p2g;     // (cell, plist index) -> group, k
 
   // per-group counters, formerly per-thread stack arrays dimensioned by a
   //   compile-time MAXGROUP.  Both group kernels are one work item per grid
@@ -260,13 +260,13 @@ class CollideVSSKokkos : public CollideVSS {
   //   both group kernels build their lists with addgroup_kk(), which keeps
   //   d_gcount and d_p2g in step, so no separate fill cursor is needed.
 
-  Kokkos::View<int**,DeviceType> d_gcount;   // (cell, group) -> # in group
+  DAT::t_int_2d_big d_gcount;   // (cell, group) -> # in group
 
   // near-neighbor partner history for the two groups of the current pair;
   //   the host reallocates these per pair via set_nn_group()
 
-  DAT::t_int_2d d_nn_igroup;
-  DAT::t_int_2d d_nn_jgroup;
+  DAT::t_int_2d_big d_nn_igroup;
+  DAT::t_int_2d_big d_nn_jgroup;
 
  public:
 
@@ -302,7 +302,7 @@ class CollideVSSKokkos : public CollideVSS {
 
  private:
 
-  Kokkos::View<int***,DeviceType> d_nattempt_pair;
+  DAT::t_int_3d_big d_nattempt_pair;
 
   DAT::t_int_1d d_ewhich;
   tdual_struct_tdual_int_1d_1d k_eivec;
@@ -310,15 +310,15 @@ class CollideVSSKokkos : public CollideVSS {
   tdual_struct_tdual_float_2d_1d k_edarray;
   DAT::t_int_1d d_ionambi;
   DAT::t_int_1d d_ions;
-  DAT::t_float_2d_lr d_velambi;
-  t_particle_2d d_elist;
+  DAT::t_float_2d_lr_big d_velambi;
+  t_particle_2d_big d_elist;
 
   DAT::tdual_float_2d k_vremax_initial;
   DAT::t_float_2d d_vremax_initial;
-  DAT::tdual_float_3d k_vremax;
-  DAT::t_float_3d d_vremax;
-  DAT::tdual_float_3d k_remain;
-  DAT::t_float_3d d_remain;
+  DAT::tdual_float_3d_big k_vremax;
+  DAT::t_float_3d_big d_vremax;
+  DAT::tdual_float_3d_big k_remain;
+  DAT::t_float_3d_big d_remain;
 
   // int scalars = flags and view-size counters, must stay int
   // bigint scalars = per-step statistics counters, can exceed 2^31
@@ -374,7 +374,7 @@ class CollideVSSKokkos : public CollideVSS {
 
   DAT::t_float_2d d_recomb_ijflag;
 
-  DAT::t_int_2d d_nn_last_partner;
+  DAT::t_int_2d_big d_nn_last_partner;
 
   template < int NEARCP, int GASTALLY > void collisions_one(COLLIDE_REDUCE&);
   template < int DIM, int GASTALLY > void collisions_one_subcell(COLLIDE_REDUCE&);
@@ -386,11 +386,11 @@ class CollideVSSKokkos : public CollideVSS {
   // transient subcell method, per-cell scratch indexed by (icell,index)
   // subcell_id/next indexed by particle; count/first/ring indexed by subcell
 
-  DAT::t_int_2d d_subcell_id;
-  DAT::t_int_2d d_subcell_count;
-  DAT::t_int_2d d_subcell_first;
-  DAT::t_int_2d d_subcell_next;
-  DAT::t_int_2d d_subcell_ring;
+  DAT::t_int_2d_big d_subcell_id;
+  DAT::t_int_2d_big d_subcell_count;
+  DAT::t_int_2d_big d_subcell_first;
+  DAT::t_int_2d_big d_subcell_next;
+  DAT::t_int_2d_big d_subcell_ring;
 
   template < int DIM >
   KOKKOS_INLINE_FUNCTION
@@ -465,13 +465,13 @@ class CollideVSSKokkos : public CollideVSS {
   void restore();
 
   t_particle_1d d_particles_backup;
-  DAT::t_int_2d d_plist_backup;
-  DAT::t_float_3d d_vremax_backup;
-  DAT::t_float_3d d_remain_backup;
-  DAT::t_int_2d d_nn_last_partner_backup;
+  DAT::t_int_2d_big d_plist_backup;
+  DAT::t_float_3d_big d_vremax_backup;
+  DAT::t_float_3d_big d_remain_backup;
+  DAT::t_int_2d_big d_nn_last_partner_backup;
   DAT::t_int_1d d_ionambi_backup;
-  DAT::t_float_2d_lr d_velambi_backup;
-  DAT::t_int_2d_lr d_vibmode_backup;
+  DAT::t_float_2d_lr_big d_velambi_backup;
+  DAT::t_int_2d_lr_big d_vibmode_backup;
   RanKnuth* random_backup;
 };
 
