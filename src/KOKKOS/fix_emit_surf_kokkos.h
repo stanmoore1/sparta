@@ -136,8 +136,8 @@ class FixEmitSurfKokkos : public FixEmitSurf {
   DAT::t_int_1d d_task2cand;
   DAT::t_int_1d d_cands2new;
 
-  DAT::t_float_2d d_x;
-  DAT::t_float_2d d_v;
+  DAT::t_float_2d_big d_x;
+  DAT::t_float_2d_big d_v;
   DAT::t_float_1d d_erot;
   DAT::t_float_1d d_evib;
   DAT::t_float_1d d_dtremain;
@@ -169,7 +169,7 @@ class FixEmitSurfKokkos : public FixEmitSurf {
   t_particle_1d d_subsonic_particles;
   t_species_1d d_species_all;            // all particle species (mass, rotdof)
   t_cinfo_1d d_cinfo;
-  DAT::t_int_2d d_plist;
+  DAT::t_int_2d_big d_plist;
   DAT::t_int_1d d_cellcount;
   DAT::t_float_scalar d_tempmax;
 
