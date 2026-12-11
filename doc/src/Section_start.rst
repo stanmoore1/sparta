@@ -885,7 +885,7 @@ Example: build for AMD MI300X GPUs:
 
    mkdir build
    cd build
-   cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake       -DKokkos_ARCH_VEGA90A=OFF -DKokkos_ARCH_AMD_GFX942=ON       /path/to/sparta/cmake
+   cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake       -DKokkos_ARCH_AMD_GFX90A=OFF -DKokkos_ARCH_AMD_GFX942=ON       /path/to/sparta/cmake
    make -j 4
 
 After building, run SPARTA with the KOKKOS package using the -k, -sf,
