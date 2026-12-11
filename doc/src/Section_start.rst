@@ -264,6 +264,17 @@ particles per processor (2\^31), which should not normally be a
 restriction since such a problem would have a huge per-processor
 memory and would run very slowly in terms of CPU secs/timestep.
 
+For the KOKKOS package, the BIGBIG setting also matters for large
+per-processor problems on a GPU.  Some of its arrays hold one row per
+grid cell or per particle with many columns, e.g. the per-cell
+particle lists used for collisions or per-grid compute output with
+many values.  These can hold more than 2\^31 elements even when the
+number of particles and grid cells per processor does not.  With the
+BIGBIG setting, the KOKKOS package indexes these arrays with 8-byte
+integers, so they can exceed 2\^31 elements; with the default BIG
+setting it uses 4-byte integers, which is faster, and such an array
+must stay below 2\^31 elements per processor.
+
 The -DSPARTA\_LONGLONG\_TO\_LONG setting may be needed if your system or
 MPI version does not recognize "long long" data types.  In this case a
 "long" data type is likely already 64-bits, in which case this setting
@@ -615,6 +626,17 @@ basis is limited by 4-byte integer storage to about 2 billion
 particles per processor (2\^31), which should not normally be a
 restriction since such a problem would have a huge per-processor
 memory and would run very slowly in terms of CPU secs/timestep.
+
+For the KOKKOS package, the BIGBIG setting also matters for large
+per-processor problems on a GPU.  Some of its arrays hold one row per
+grid cell or per particle with many columns, e.g. the per-cell
+particle lists used for collisions or per-grid compute output with
+many values.  These can hold more than 2\^31 elements even when the
+number of particles and grid cells per processor does not.  With the
+BIGBIG setting, the KOKKOS package indexes these arrays with 8-byte
+integers, so they can exceed 2\^31 elements; with the default BIG
+setting it uses 4-byte integers, which is faster, and such an array
+must stay below 2\^31 elements per processor.
 
 The -DSPARTA\_LONGLONG\_TO\_LONG setting may be needed if your system or
 MPI version does not recognize "long long" data types.  In this case a
