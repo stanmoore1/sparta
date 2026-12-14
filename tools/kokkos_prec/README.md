@@ -61,6 +61,7 @@ parameters (`CollideVSS::Params`) have KK precision device copies
 | `ensemble_test/`      | seed ensembles of 16 example cases, reduced precision means t-tested against double (`run_ensembles.py`, a few hours, not in CI) |
 | `transformview_test/` | unit test of the TransformView sync state machine (ctest `KokkosTransformView`) |
 | `kkprec.py`           | shared lexer: comments/strings, brace matching, device regions |
+| `clang_check/`        | clang checkers for silent float/double conversions in both directions (`-Wdouble-promotion`, `-Wimplicit-float-conversion`), adapted from the LAMMPS KOKKOS precision toolkit; `allsurvey.sh` must report 0 in single and mixed. See `clang_check/README.md` and `clang_check/RECIPE.md` |
 
 ## Conventions for KOKKOS code
 
@@ -74,6 +75,9 @@ Device code is the signature and body of `KOKKOS_INLINE_FUNCTION`,
   `static_cast<KK_FLOAT>(0.5)`, not `0.5` (which promotes the expression to
   double) and not `0.5f`
 - call `Kokkos::sqrt()`, `Kokkos::exp()`, ... not the C functions
+- make every float/double conversion explicit: after a change, the clang
+  checkers in `clang_check/` must report nothing in single and mixed
+  (`clang_check/allsurvey.sh`; how to fix a flagged line: `clang_check/RECIPE.md`)
 - narrow random draws: `static_cast<KK_FLOAT>(rand_gen.drand())`
 - choose tolerances by precision with `kk_eps<T>(eps_double, eps_float)`
 - floating point Kokkos arrays are `DAT::ttransform_kkfloat_*` /
