@@ -65,7 +65,7 @@ void ReactTCEQKKokkos::init()
   }
   check_tce_bounds();
 
-  boltz = update->boltz;
+  boltz = static_cast<KK_FLOAT>(update->boltz);
 
   // flatten VSS omega for all species pairs to device
 
@@ -74,6 +74,6 @@ void ReactTCEQKKokkos::init()
   auto h_omega = Kokkos::create_mirror_view(d_omega);
   for (int i = 0; i < nspecies; i++)
     for (int j = 0; j < nspecies; j++)
-      h_omega(i,j) = collide->extract(i,j,"omega");
+      h_omega(i,j) = static_cast<KK_FLOAT>(collide->extract(i,j,"omega"));
   Kokkos::deep_copy(d_omega,h_omega);
 }

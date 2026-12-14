@@ -48,5 +48,5 @@ void ReactTCEKokkos::init()
   check_tce_bounds();
 
   vibstyle = collide->vibstyle;
-  boltz = update->boltz;
+  boltz = static_cast<KK_FLOAT>(update->boltz);
 }
