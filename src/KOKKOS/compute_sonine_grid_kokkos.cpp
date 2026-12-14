@@ -179,9 +179,9 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_vcom_init_
   const KK_ACC_FLOAT mass = d_species[ispecies].mass;
   KK_FLOAT *v = d_particles[i].v;
 
-  a_vcom_tally(icell,igroup,0) += mass * v[0];
-  a_vcom_tally(icell,igroup,1) += mass * v[1];
-  a_vcom_tally(icell,igroup,2) += mass * v[2];
+  a_vcom_tally(icell,igroup,0) += mass * static_cast<KK_ACC_FLOAT>(v[0]);
+  a_vcom_tally(icell,igroup,1) += mass * static_cast<KK_ACC_FLOAT>(v[1]);
+  a_vcom_tally(icell,igroup,2) += mass * static_cast<KK_ACC_FLOAT>(v[2]);
   a_vcom_tally(icell,igroup,3) += mass;
 }
 
@@ -204,9 +204,9 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_vcom, cons
     const KK_ACC_FLOAT mass = d_species[ispecies].mass;
     KK_FLOAT *v = d_particles[i].v;
 
-    d_vcom(icell,igroup,0) += mass * v[0];
-    d_vcom(icell,igroup,1) += mass * v[1];
-    d_vcom(icell,igroup,2) += mass * v[2];
+    d_vcom(icell,igroup,0) += mass * static_cast<KK_ACC_FLOAT>(v[0]);
+    d_vcom(icell,igroup,1) += mass * static_cast<KK_ACC_FLOAT>(v[1]);
+    d_vcom(icell,igroup,2) += mass * static_cast<KK_ACC_FLOAT>(v[2]);
     d_vcom(icell,igroup,3) += mass;
   }
 
@@ -259,9 +259,9 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_per_grid_a
 
   KK_ACC_FLOAT vthermal[3];
   KK_ACC_FLOAT csq;
-  vthermal[0] = v[0] - d_vcom(icell,igroup,0);
-  vthermal[1] = v[1] - d_vcom(icell,igroup,1);
-  vthermal[2] = v[2] - d_vcom(icell,igroup,2);
+  vthermal[0] = static_cast<KK_ACC_FLOAT>(v[0]) - d_vcom(icell,igroup,0);
+  vthermal[1] = static_cast<KK_ACC_FLOAT>(v[1]) - d_vcom(icell,igroup,1);
+  vthermal[2] = static_cast<KK_ACC_FLOAT>(v[2]) - d_vcom(icell,igroup,2);
   csq = vthermal[0]*vthermal[0] + vthermal[1]*vthermal[1] + vthermal[2]*vthermal[2];
 
   KK_ACC_FLOAT value;
@@ -308,9 +308,9 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_per_grid, 
 
     KK_ACC_FLOAT vthermal[3];
     KK_ACC_FLOAT csq;
-    vthermal[0] = v[0] - d_vcom(icell,igroup,0);
-    vthermal[1] = v[1] - d_vcom(icell,igroup,1);
-    vthermal[2] = v[2] - d_vcom(icell,igroup,2);
+    vthermal[0] = static_cast<KK_ACC_FLOAT>(v[0]) - d_vcom(icell,igroup,0);
+    vthermal[1] = static_cast<KK_ACC_FLOAT>(v[1]) - d_vcom(icell,igroup,1);
+    vthermal[2] = static_cast<KK_ACC_FLOAT>(v[2]) - d_vcom(icell,igroup,2);
     csq = vthermal[0]*vthermal[0] + vthermal[1]*vthermal[1] + vthermal[2]*vthermal[2];
 
     KK_ACC_FLOAT value;

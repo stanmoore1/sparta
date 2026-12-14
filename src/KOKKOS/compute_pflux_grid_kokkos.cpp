@@ -169,31 +169,31 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_compute_per_grid_ato
       a_tally(icell,k++) += mass;
       break;
     case MVX:
-      a_tally(icell,k++) += mass*v[0];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0]);
       break;
     case MVY:
-      a_tally(icell,k++) += mass*v[1];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1]);
       break;
     case MVZ:
-      a_tally(icell,k++) += mass*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     case MVXSQ:
-      a_tally(icell,k++) += mass*v[0]*v[0];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[0]);
       break;
     case MVYSQ:
-      a_tally(icell,k++) += mass*v[1]*v[1];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[1]);
       break;
     case MVZSQ:
-      a_tally(icell,k++) += mass*v[2]*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2])*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     case MVXVY:
-      a_tally(icell,k++) += mass*v[0]*v[1];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[1]);
       break;
     case MVYVZ:
-      a_tally(icell,k++) += mass*v[1]*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     case MVXVZ:
-      a_tally(icell,k++) += mass*v[0]*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     }
   }
@@ -224,31 +224,31 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_compute_per_grid, co
         d_tally(icell,k++) += mass;
         break;
       case MVX:
-        d_tally(icell,k++) += mass*v[0];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0]);
         break;
       case MVY:
-        d_tally(icell,k++) += mass*v[1];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1]);
         break;
       case MVZ:
-        d_tally(icell,k++) += mass*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       case MVXSQ:
-        d_tally(icell,k++) += mass*v[0]*v[0];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[0]);
         break;
       case MVYSQ:
-        d_tally(icell,k++) += mass*v[1]*v[1];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[1]);
         break;
       case MVZSQ:
-        d_tally(icell,k++) += mass*v[2]*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2])*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       case MVXVY:
-        d_tally(icell,k++) += mass*v[0]*v[1];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[1]);
         break;
       case MVYVZ:
-        d_tally(icell,k++) += mass*v[1]*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       case MVXVZ:
-        d_tally(icell,k++) += mass*v[0]*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       }
     }
