@@ -434,9 +434,10 @@ void FixEmitFaceFileKokkos::perform_task()
     auto dtremain = ld_dtremain(cand);
 
     KK_FLOAT v[3];
-    v[l_ndim] = beta_un*vscale_val*l_normal_ndim + vstream[l_ndim];
-    v[l_pdim] = vr * Kokkos::sin(theta) + vstream[l_pdim];
-    v[l_qdim] = vr * Kokkos::cos(theta) + vstream[l_qdim];
+    v[l_ndim] = beta_un*static_cast<KK_FLOAT>(vscale_val)*static_cast<KK_FLOAT>(l_normal_ndim) +
+      static_cast<KK_FLOAT>(vstream[l_ndim]);
+    v[l_pdim] = vr * Kokkos::sin(theta) + static_cast<KK_FLOAT>(vstream[l_pdim]);
+    v[l_qdim] = vr * Kokkos::cos(theta) + static_cast<KK_FLOAT>(vstream[l_qdim]);
 
     auto inew = ld_cands2new(cand);
     auto ilocal = nlocal_before + inew;
@@ -511,11 +512,13 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_ninsert, const int &i)
 
   if (perspecies) {
     for (int isp = 0; isp < nspecies; isp++) {
-      const KK_FLOAT ntarget = d_ntargetsp(i,isp) + static_cast<KK_FLOAT>(rand_gen.drand());
+      const double ntarget =  // KK_DOUBLE: truncated to an integer count
+        d_ntargetsp(i,isp) + static_cast<double>(rand_gen.drand());  // KK_DOUBLE: truncated to an integer count
       d_ninsert(i * nspecies + isp) = static_cast<int> (ntarget);
     }
   } else {
-    const KK_FLOAT ntarget = d_tasks(i).ntarget + static_cast<KK_FLOAT>(rand_gen.drand());
+    const double ntarget =  // KK_DOUBLE: truncated to an integer count
+      d_tasks(i).ntarget + static_cast<double>(rand_gen.drand());  // KK_DOUBLE: truncated to an integer count
     d_ninsert(i) = static_cast<int> (ntarget);
   }
 
@@ -536,13 +539,13 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_perform_task,
   double *hi = task_i.hi;  // KK_DOUBLE: Task data is double
   double *vstream = task_i.vstream;  // KK_DOUBLE: Task data is double
 
-  const KK_FLOAT temp_rot = task_i.temp_rot;
-  const KK_FLOAT temp_vib = task_i.temp_vib;
+  const KK_FLOAT temp_rot = static_cast<KK_FLOAT>(task_i.temp_rot);
+  const KK_FLOAT temp_vib = static_cast<KK_FLOAT>(task_i.temp_vib);
 
   // normal is fix-wide for this style, not per task
 
-  const KK_FLOAT indot = vstream[0]*normal[0] + vstream[1]*normal[1] +
-    vstream[2]*normal[2];
+  const KK_FLOAT indot = static_cast<KK_FLOAT>(vstream[0]*normal[0] + vstream[1]*normal[1] +
+    vstream[2]*normal[2]);
 
   if (perspecies) {
     for (int isp = 0; isp < nspecies; isp++) {
@@ -551,7 +554,7 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_perform_task,
       // per-task vscale, not the mixture's: the file can set a per-face
       //   temperature, which interpolate() folded into the task
 
-      const KK_FLOAT vscale_val = d_vscale(i,isp);
+      const KK_FLOAT vscale_val = static_cast<KK_FLOAT>(d_vscale(i,isp));
       const KK_FLOAT scosine = indot / vscale_val;
 
       const int ninsert = d_ninsert(i * nspecies + isp);
@@ -562,12 +565,15 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_perform_task,
         const int cand = start + m;
 
         KK_POS_FLOAT x[3];
-        x[0] = lo[0] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[0]-lo[0]);
+        x[0] = static_cast<KK_POS_FLOAT>(lo[0]) + static_cast<KK_POS_FLOAT>(rand_gen.drand()) *
+          static_cast<KK_POS_FLOAT>(hi[0]-lo[0]);
         if (axisymmetric)
-          x[1] = Kokkos::sqrt(lo[1]*lo[1] +
-                      static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[1]*hi[1]-lo[1]*lo[1]));
-        else x[1] = lo[1] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[1]-lo[1]);
-        if (dimension == 3) x[2] = lo[2] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[2]-lo[2]);
+          x[1] = Kokkos::sqrt(static_cast<KK_POS_FLOAT>(lo[1]*lo[1]) +
+                      static_cast<KK_POS_FLOAT>(rand_gen.drand()) * static_cast<KK_POS_FLOAT>(hi[1]*hi[1]-lo[1]*lo[1]));
+        else x[1] = static_cast<KK_POS_FLOAT>(lo[1]) + static_cast<KK_POS_FLOAT>(rand_gen.drand()) *
+          static_cast<KK_POS_FLOAT>(hi[1]-lo[1]);
+        if (dimension == 3) x[2] = static_cast<KK_POS_FLOAT>(lo[2]) + static_cast<KK_POS_FLOAT>(rand_gen.drand()) *
+          static_cast<KK_POS_FLOAT>(hi[2]-lo[2]);
         else x[2] = 0.0;
 
         // region_flag must be tested first: with no region there is no token
@@ -601,7 +607,7 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_perform_task,
         d_erot(cand) = particle_kk_copy.obj.erot(ispecies,temp_rot,rand_gen);
         d_evib(cand) = particle_kk_copy.obj.evib(ispecies,temp_vib,rand_gen);
         d_id(cand) = MAXSMALLINT*rand_gen.drand();
-        d_dtremain(cand) = dt_step * static_cast<KK_POS_FLOAT>(rand_gen.drand());
+        d_dtremain(cand) = static_cast<KK_POS_FLOAT>(dt_step) * static_cast<KK_POS_FLOAT>(rand_gen.drand());
       }
 
       nsingle_reduce += nactual;
@@ -623,16 +629,19 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_perform_task,
       while (d_cummulative(i,isp) < rn) isp++;
 
       const int ispecies = d_mspecies[isp];
-      const KK_FLOAT vscale_val = d_vscale(i,isp);
+      const KK_FLOAT vscale_val = static_cast<KK_FLOAT>(d_vscale(i,isp));
       const KK_FLOAT scosine = indot / vscale_val;
 
       KK_POS_FLOAT x[3];
-      x[0] = lo[0] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[0]-lo[0]);
+      x[0] = static_cast<KK_POS_FLOAT>(lo[0]) + static_cast<KK_POS_FLOAT>(rand_gen.drand()) *
+        static_cast<KK_POS_FLOAT>(hi[0]-lo[0]);
       if (axisymmetric)
-        x[1] = Kokkos::sqrt(lo[1]*lo[1] +
-                    static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[1]*hi[1]-lo[1]*lo[1]));
-      else x[1] = lo[1] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[1]-lo[1]);
-      if (dimension == 3) x[2] = lo[2] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[2]-lo[2]);
+        x[1] = Kokkos::sqrt(static_cast<KK_POS_FLOAT>(lo[1]*lo[1]) +
+                    static_cast<KK_POS_FLOAT>(rand_gen.drand()) * static_cast<KK_POS_FLOAT>(hi[1]*hi[1]-lo[1]*lo[1]));
+      else x[1] = static_cast<KK_POS_FLOAT>(lo[1]) + static_cast<KK_POS_FLOAT>(rand_gen.drand()) *
+        static_cast<KK_POS_FLOAT>(hi[1]-lo[1]);
+      if (dimension == 3) x[2] = static_cast<KK_POS_FLOAT>(lo[2]) + static_cast<KK_POS_FLOAT>(rand_gen.drand()) *
+        static_cast<KK_POS_FLOAT>(hi[2]-lo[2]);
       else x[2] = 0.0;
 
       // region_flag must be tested first: with no region there is no token
@@ -665,7 +674,7 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_perform_task,
       d_erot(cand) = particle_kk_copy.obj.erot(ispecies,temp_rot,rand_gen);
       d_evib(cand) = particle_kk_copy.obj.evib(ispecies,temp_vib,rand_gen);
       d_id(cand) = MAXSMALLINT*rand_gen.drand();
-      d_dtremain(cand) = dt_step * static_cast<KK_POS_FLOAT>(rand_gen.drand());
+      d_dtremain(cand) = static_cast<KK_POS_FLOAT>(dt_step) * static_cast<KK_POS_FLOAT>(rand_gen.drand());
     }
 
     nsingle_reduce += nactual;
@@ -728,12 +737,12 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_subsonic_inflow,
                                        const int &i) const
 {
   double *vstream = d_tasks(i).vstream;  // KK_DOUBLE: Task data is double
-  const KK_FLOAT indot = vstream[0]*normal[0] + vstream[1]*normal[1] +
-    vstream[2]*normal[2];
+  const KK_FLOAT indot = static_cast<KK_FLOAT>(vstream[0]*normal[0] + vstream[1]*normal[1] +
+    vstream[2]*normal[2]);
 
-  const KK_FLOAT area = d_tasks(i).area;
-  const KK_FLOAT nrho = d_tasks(i).nrho;
-  const KK_FLOAT temp_thermal = d_tasks(i).temp_thermal;
+  const KK_FLOAT area = static_cast<KK_FLOAT>(d_tasks(i).area);
+  const KK_FLOAT nrho = static_cast<KK_FLOAT>(d_tasks(i).nrho);
+  const KK_FLOAT temp_thermal = static_cast<KK_FLOAT>(d_tasks(i).temp_thermal);
   const int icell = d_tasks(i).icell;
 
   // fraction is per task here, since the file can set per-face species
@@ -742,15 +751,18 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_subsonic_inflow,
   KK_FLOAT ntarget = 0.0;
   for (int isp = 0; isp < nspecies; isp++) {
     const KK_ACC_FLOAT mass = d_species_all[d_mspecies[isp]].mass;
-    const KK_FLOAT vscale = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0) * boltz * temp_thermal / mass);
-    KK_FLOAT ntargetsp = mol_inflow_kokkos(indot,vscale,d_fraction(i,isp));
-    ntargetsp *= nrho*area*dt / fnum;
-    ntargetsp /= d_cinfo[icell].weight;
+    const KK_FLOAT vscale = static_cast<KK_FLOAT>(Kokkos::sqrt(static_cast<double>(2.0) * boltz *  // KK_DOUBLE: species mass
+      static_cast<double>(temp_thermal) / mass));  // KK_DOUBLE: species mass
+    KK_FLOAT ntargetsp = mol_inflow_kokkos(indot,vscale,static_cast<KK_FLOAT>(d_fraction(i,isp)));
+    ntargetsp = static_cast<KK_FLOAT>(static_cast<double>(ntargetsp) *  // KK_DOUBLE: insertion count
+      (static_cast<double>(nrho*area)*dt / fnum));  // KK_DOUBLE: insertion count
+    ntargetsp = static_cast<KK_FLOAT>(static_cast<double>(ntargetsp) /  // KK_DOUBLE: insertion count
+      d_cinfo[icell].weight);
     ntarget += ntargetsp;
-    if (perspecies) d_ntargetsp(i,isp) = ntargetsp;
+    if (perspecies) d_ntargetsp(i,isp) = static_cast<KK_ACC_FLOAT>(ntargetsp);
   }
 
-  d_tasks(i).ntarget = ntarget;
+  d_tasks(i).ntarget = static_cast<double>(ntarget);  // KK_DOUBLE: Task data is double
   if (ntarget >= MAXSMALLINT)
     Kokkos::abort("Fix emit/face/file subsonic insertion count "
                   "exceeds 32-bit int");
@@ -855,7 +867,7 @@ void FixEmitFaceFileKokkos::subsonic_grid()
   if (!subsonic_warning) {
     KK_FLOAT tempmax_kk = 0.0;
     Kokkos::deep_copy(tempmax_kk,d_tempmax);
-    const double tempmax = tempmax_kk;
+    const double tempmax = static_cast<double>(tempmax_kk);
     int temp_exceed_flag = 0;
     if (tempmax > TEMPLIMIT) temp_exceed_flag = 1;
     subsonic_warning = subsonic_temperature_check(temp_exceed_flag,tempmax);
@@ -899,10 +911,10 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_subsonic_grid,
     const int ispecies = d_particles[ip].ispecies;
     const KK_ACC_FLOAT mass = d_species_all[ispecies].mass;
     const KK_FLOAT *v = d_particles[ip].v;
-    mv[0] += mass*v[0];
-    mv[1] += mass*v[1];
-    mv[2] += mass*v[2];
-    mv[3] += mass * (v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    mv[0] += mass*static_cast<KK_ACC_FLOAT>(v[0]);
+    mv[1] += mass*static_cast<KK_ACC_FLOAT>(v[1]);
+    mv[2] += mass*static_cast<KK_ACC_FLOAT>(v[2]);
+    mv[3] += mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
     masstot += mass;
     gamma += static_cast<KK_FLOAT>(1.0) + static_cast<KK_FLOAT>(2.0) / (static_cast<KK_FLOAT>(3.0) + d_species_all[ispecies].rotdof);
   }
@@ -922,12 +934,12 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_subsonic_grid,
   // press is the file-interpolated pressure for THIS task, which is what
   //   distinguishes this style from fix emit/face's global psubsonic
 
-  const KK_FLOAT press = d_tasks(i).press;
+  const KK_FLOAT press = static_cast<KK_FLOAT>(d_tasks(i).press);
 
   KK_ACC_FLOAT temp_thermal_cell;
 
   if (subsonic_style == PTBOTH) {
-    d_tasks(i).nrho = press / (boltz * d_tasks(i).temp_thermal);
+    d_tasks(i).nrho = static_cast<KK_ACC_FLOAT>(press) / (boltz * d_tasks(i).temp_thermal);
     temp_thermal_cell = d_tasks(i).temp_thermal;
 
   } else {
@@ -946,23 +958,23 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_subsonic_grid,
     KK_ACC_FLOAT soundspeed_cell;
     const KK_ACC_FLOAT mass_cell = np ? masstot / np : mass_mixture;
     if (np && temp_thermal_cell > static_cast<KK_ACC_FLOAT>(0.0)) {
-      const KK_ACC_FLOAT gamma_cell = gamma / np;
+      const KK_ACC_FLOAT gamma_cell = static_cast<KK_ACC_FLOAT>(gamma / np);
       soundspeed_cell = Kokkos::sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
     } else soundspeed_cell = soundspeed_mixture;
 
     d_tasks(i).nrho = nrho_cell +
-      (press - press_cell) / (soundspeed_cell*soundspeed_cell*mass_cell);
-    temp_thermal_cell = press / (boltz * d_tasks(i).nrho);
+      (static_cast<KK_ACC_FLOAT>(press) - press_cell) / (soundspeed_cell*soundspeed_cell*mass_cell);
+    temp_thermal_cell = static_cast<KK_ACC_FLOAT>(press) / (boltz * d_tasks(i).nrho);
     if (!subsonic_warning && temp_thermal_cell > static_cast<KK_ACC_FLOAT>(TEMPLIMIT))
-      Kokkos::atomic_max(&d_tempmax(),temp_thermal_cell);
+      Kokkos::atomic_max(&d_tempmax(),static_cast<KK_FLOAT>(temp_thermal_cell));
 
     // the non-Kokkos code guards this update with massrho_cell*soundspeed
     //   > 0.0 as well as np, unlike fix emit/face.  keep the extra guard
 
     if (np && massrho_cell*soundspeed_cell > static_cast<KK_ACC_FLOAT>(0.0)) {
-      const KK_FLOAT sign = normal[ndim];
-      vstream[ndim] += sign *
-        (press - press_cell) / (massrho_cell*soundspeed_cell);
+      const KK_FLOAT sign = static_cast<KK_FLOAT>(normal[ndim]);
+      vstream[ndim] += static_cast<KK_ACC_FLOAT>(sign) *
+        (static_cast<KK_ACC_FLOAT>(press) - press_cell) / (massrho_cell*soundspeed_cell);
     }
 
     for (int m = 0; m < nspecies; m++) {
