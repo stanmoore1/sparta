@@ -49,6 +49,13 @@ void ReactQK::init()
       error->all(FLERR,
                  "React qk does not currently support recombination reactions");
 
+  // do not allow ionization reactions, attempt() has no model for them
+
+  for (int i = 0; i < nlist; i++)
+    if (rlist[i].active && rlist[i].type == IONIZATION)
+      error->all(FLERR,
+                 "React qk does not currently support ionization reactions");
+
   if (computeChemRates)
     error->all(FLERR,
                "React qk does not currently support the 'react_modify compute_chem_rates' option");
@@ -95,17 +102,33 @@ int ReactQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
     ecc = pre_etrans;
     if (pre_ave_rotdof > 0.1) ecc += pre_erot*r->coeff[0]/pre_ave_rotdof;
 
-    e_excess = ecc - r->coeff[1];
+    // cover cases where coeff[1] != -coeff[4], same as ReactTCE::attempt()
+
+    if (r->coeff[1] > -r->coeff[4]) e_excess = ecc - r->coeff[1];
+    else e_excess = ecc + r->coeff[4];
     if (e_excess <= 0.0) continue;
 
     // compute probability of reaction
+    // QK model uses vibrational state of the molecule
+    // use R1 (dissociating species) if it vibrates, else the other reactant
+    // R1 may be either I or J since reaction list includes both orders
 
-    inverse_kT = 1.0 / (update->boltz * species[isp].vibtemp[0]);
+    Particle::OnePart *mp = ip;
+    Particle::OnePart *op = jp;
+    if (ip->ispecies != r->reactants[0]) {
+      mp = jp;
+      op = ip;
+    }
+    if (species[mp->ispecies].vibtemp[0] <= 0.0) mp = op;
+    int msp = mp->ispecies;
+    if (species[msp].vibtemp[0] <= 0.0) continue;
+
+    inverse_kT = 1.0 / (update->boltz * species[msp].vibtemp[0]);
 
     switch (r->type) {
     case DISSOCIATION:
       {
-        ecc = pre_etrans + ip->evib;
+        ecc = pre_etrans + mp->evib;
         maxlev = static_cast<int> (ecc * inverse_kT);
         limlev = static_cast<int> (fabs(r->coeff[1]) * inverse_kT);
 
@@ -114,11 +137,11 @@ int ReactQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
       }
     case EXCHANGE:
       {
-        if (r->coeff[4] < 0.0 && species[isp].rotdof > 0) {
+        if (r->coeff[4] < 0.0 && species[msp].rotdof > 0) {
 
           // endothermic reaction
 
-          ecc = pre_etrans + ip->evib;
+          ecc = pre_etrans + mp->evib;
           maxlev = static_cast<int> (ecc * inverse_kT);
           if (ecc > r->coeff[1]) {
 
@@ -128,15 +151,15 @@ int ReactQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
               evib = static_cast<double> (iv / inverse_kT);
               if (evib < ecc) prob = pow(1.0-evib/ecc,1.5-omega);
               else prob = 0.0;
-            } while (random->uniform() < prob);
+            } while (random->uniform() > prob);
 
             ilevel = static_cast<int> (fabs(r->coeff[4]) * inverse_kT);
             if (iv >= ilevel) react_prob = 1.0;
           }
 
-          } else if (r->coeff[4] > 0.0 && species[isp].rotdof > 0) {
+          } else if (r->coeff[4] > 0.0 && species[msp].rotdof > 0) {
 
-          ecc = pre_etrans + ip->evib;
+          ecc = pre_etrans + mp->evib;
 
           // mspec = post-collision species of the particle
           // aspec = post-collision species of the atom
@@ -150,16 +173,20 @@ int ReactQK::attempt(Particle::OnePart *ip, Particle::OnePart *jp,
           }
 
           // post-collision energy
+          // trial levels are on the vibrational ladder of the product molecule
+
+          if (species[mspec].vibtemp[0] <= 0.0) continue;
 
           ecc += r->coeff[4];
-          maxlev = static_cast<int> (ecc * inverse_kT);
+          maxlev = static_cast<int>
+            (ecc / (update->boltz * species[mspec].vibtemp[0]));
           do {
             iv = random->uniform()*(maxlev+0.99999999);
             evib = static_cast<double>
               (iv * update->boltz*species[mspec].vibtemp[0]);
             if (evib < ecc) prob = pow(1.0-evib/ecc,1.5 - r->coeff[6]);
             else prob = 0.0;
-          } while (random->uniform() < prob);
+          } while (random->uniform() > prob);
 
           ilevel = static_cast<int>
             (fabs(r->coeff[4]/update->boltz/species[mspec].vibtemp[0]));

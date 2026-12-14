@@ -73,17 +73,36 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
     double ecc = pre_etrans;
     if (pre_ave_rotdof > 0.1) ecc += pre_erot*r->d_coeff[0]/pre_ave_rotdof;
 
-    double e_excess = ecc - r->d_coeff[1];
+    // cover cases where coeff[1] != -coeff[4], same as ReactQK::attempt()
+
+    double e_excess;
+    if (r->d_coeff[1] > -r->d_coeff[4]) e_excess = ecc - r->d_coeff[1];
+    else e_excess = ecc + r->d_coeff[4];
     if (e_excess <= 0.0) continue;
 
-    const double inverse_kT = 1.0 / (boltz * d_species[isp].vibtemp[0]);
+    // QK model uses vibrational state of the molecule
+    // use R1 (dissociating species) if it vibrates, else the other reactant
+    // R1 may be either I or J since reaction list includes both orders
+    // mirrors ReactQK::attempt()
+
+    Particle::OnePart *mp = ip;
+    Particle::OnePart *op = jp;
+    if (ip->ispecies != r->d_reactants[0]) {
+      mp = jp;
+      op = ip;
+    }
+    if (d_species[mp->ispecies].vibtemp[0] <= 0.0) mp = op;
+    const int msp = mp->ispecies;
+    if (d_species[msp].vibtemp[0] <= 0.0) continue;
+
+    const double inverse_kT = 1.0 / (boltz * d_species[msp].vibtemp[0]);
 
     int iv = 0,ilevel,maxlev,limlev;
 
     switch (r->type) {
     case DISSOCIATION:
       {
-        ecc = pre_etrans + ip->evib;
+        ecc = pre_etrans + mp->evib;
         maxlev = static_cast<int> (ecc * inverse_kT);
         limlev = static_cast<int> (fabs(r->d_coeff[1]) * inverse_kT);
         if (maxlev > limlev) react_prob = 1.0;
@@ -91,11 +110,11 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
       }
     case EXCHANGE:
       {
-        if (r->d_coeff[4] < 0.0 && d_species[isp].rotdof > 0) {
+        if (r->d_coeff[4] < 0.0 && d_species[msp].rotdof > 0) {
 
           // endothermic reaction
 
-          ecc = pre_etrans + ip->evib;
+          ecc = pre_etrans + mp->evib;
           maxlev = static_cast<int> (ecc * inverse_kT);
           if (ecc > r->d_coeff[1]) {
             // sample into a local prob, not react_prob: react_prob is the
@@ -108,30 +127,34 @@ int attempt_kk(Particle::OnePart *ip, Particle::OnePart *jp,
               double evib = static_cast<double> (iv / inverse_kT);
               if (evib < ecc) prob = pow(1.0-evib/ecc,1.5-omega);
               else prob = 0.0;
-            } while (rand_gen.drand() < prob);
+            } while (rand_gen.drand() > prob);
 
             ilevel = static_cast<int> (fabs(r->d_coeff[4]) * inverse_kT);
             if (iv >= ilevel) react_prob = 1.0;
           }
 
-        } else if (r->d_coeff[4] > 0.0 && d_species[isp].rotdof > 0) {
+        } else if (r->d_coeff[4] > 0.0 && d_species[msp].rotdof > 0) {
 
-          ecc = pre_etrans + ip->evib;
+          ecc = pre_etrans + mp->evib;
 
           // mspec = post-collision molecular species
 
           int mspec = r->d_products[0];
           if (d_species[mspec].rotdof < 2.0) mspec = r->d_products[1];
 
+          // trial levels are on the vibrational ladder of the product molecule
+
+          if (d_species[mspec].vibtemp[0] <= 0.0) continue;
+
           ecc += r->d_coeff[4];
-          maxlev = static_cast<int> (ecc * inverse_kT);
+          maxlev = static_cast<int> (ecc / (boltz * d_species[mspec].vibtemp[0]));
           double prob = 0.0;
           do {
             iv = rand_gen.drand()*(maxlev+0.99999999);
             double evib = static_cast<double> (iv * boltz*d_species[mspec].vibtemp[0]);
             if (evib < ecc) prob = pow(1.0-evib/ecc,1.5 - r->d_coeff[6]);
             else prob = 0.0;
-          } while (rand_gen.drand() < prob);
+          } while (rand_gen.drand() > prob);
 
           ilevel = static_cast<int> (fabs(r->d_coeff[4]/boltz/d_species[mspec].vibtemp[0]));
           if (iv >= ilevel) react_prob = 1.0;

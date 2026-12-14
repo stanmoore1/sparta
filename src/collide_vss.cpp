@@ -282,6 +282,11 @@ int CollideVSS::perform_collision(Particle::OnePart *&ip,
   double x[3],v[3];
   Particle::OnePart *p3;
 
+  // no 3rd particle unless a reaction creates one
+  // caller passes kp to gas_tally() even if no reaction occurs
+
+  kp = NULL;
+
   // if gas-phase chemistry defined, attempt and perform reaction
   // if a 3rd particle is created, its kspecies >= 0 is returned
   // if 2nd particle is removed, its jspecies is set to -1
@@ -383,7 +388,10 @@ int CollideVSS::perform_collision(Particle::OnePart *&ip,
     setup_collision(ip,p3);
     postcoln.etotal += partial_energy;
 
+    // if no internal DOF, all of the total energy goes to translation
+
     if (precoln.ave_dof > 0.0) EEXCHANGE_ReactingEDisposal(ip,p3,jp);
+    else postcoln.etrans = postcoln.etotal;
     SCATTER_TwoBodyScattering(ip,p3);
 
   } else {
@@ -502,6 +510,9 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
         if (relaxflag == VARIABLE) rotn_phi = rotrel(sp,E_Dispose+p->erot);
         if (rotn_phi >= random->uniform()) {
           if (rotstyle == NONE) {
+            // return any rotational energy (e.g. from a restart file)
+            //   to the translational pool, so energy is conserved
+            E_Dispose += p->erot;
             p->erot = 0.0;
           } else if (rotstyle != NONE && rotdof == 2) {
             E_Dispose += p->erot;
@@ -528,6 +539,9 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
         if (relaxflag == VARIABLE) vibn_phi = vibrel(sp,E_Dispose+p->evib);
         if (vibn_phi >= random->uniform()) {
           if (vibstyle == NONE) {
+            // return any vibrational energy (e.g. from a restart file)
+            //   to the translational pool, so energy is conserved
+            E_Dispose += p->evib;
             p->evib = 0.0;
 
           } else if (vibdof == 2) {
@@ -551,6 +565,12 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
                                  (1.5 - params[ip->ispecies][jp->ispecies].omega));
               } while (State_prob < random->uniform());
               E_Dispose -= p->evib;
+
+              // keep fix vibmode level consistent with evib
+
+              if (index_vibmode >= 0)
+                particle->eiarray[particle->ewhich[index_vibmode]]
+                  [p - particle->particles][0] = ivib;
             }
 
           } else if (vibdof > 2) {
@@ -812,6 +832,12 @@ void CollideVSS::EEXCHANGE_ReactingEDisposal(Particle::OnePart *ip,
         } while (State_prob < random->uniform());
         E_Dispose -= p->evib;
         remaining_dof -= zeta;
+
+        // keep fix vibmode level consistent with evib
+
+        if (index_vibmode >= 0)
+          particle->eiarray[particle->ewhich[index_vibmode]]
+            [p - particle->particles][0] = ivib;
 
       } else if (vibdof == 2 && vibstyle == SMOOTH) {
         double b_vib = (1.5 - aveomega) + 0.5 * (remaining_dof - vibdof);

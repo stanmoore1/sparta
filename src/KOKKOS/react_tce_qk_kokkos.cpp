@@ -45,9 +45,25 @@ void ReactTCEQKKokkos::init()
   for (int i = 0; i < nlist; i++)
     if (rlist[i].active && rlist[i].type == RECOMBINATION)
       error->all(FLERR,"React tce/qk does not currently support recombination reactions");
+
+  // do not allow ionization reactions, attempt_tce() and attempt_qk()
+  //   only handle dissociation and exchange
+
+  for (int i = 0; i < nlist; i++)
+    if (rlist[i].active && rlist[i].type == IONIZATION)
+      error->all(FLERR,"React tce/qk does not currently support ionization reactions");
   if (computeChemRates)
     error->all(FLERR,"React tce/qk does not currently support the "
                "'react_modify compute_chem_rates' option");
+
+  // same partial_energy and TCE bounds handling as ReactTCEQK::init()
+
+  if (!partialEnergy) {
+    error->warning(FLERR,"React tce/qk always uses the partial energy TCE "
+                   "model, react_modify partial_energy no is ignored");
+    partialEnergy = 1;
+  }
+  check_tce_bounds();
 
   boltz = update->boltz;
 

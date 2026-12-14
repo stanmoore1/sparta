@@ -179,6 +179,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
   void init_reactions_gs_kokkos();
   void init_cmodels_kokkos();
+  void alloc_state_kokkos(int);
 
 #ifndef SPARTA_KOKKOS_EXACT
   Kokkos::Random_XorShift64_Pool<DeviceType> rand_pool;
@@ -263,13 +264,15 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
     double sum_prob = 0.0;
     double scatter_prob = 0.0, correction = 1.0;
-    int coeff_val = 1;
 
     rand_type rand_gen = rand_pool.get_state();
 
     for (int i = 0; i < n; i++) {
       int j = d_list(ip->ispecies,i);
 
+      // coeff_val is per reaction, as in SurfReactAdsorb::react()
+
+      int coeff_val = 1;
       if (d_style(j) == SRA_KK::ARRHENIUS) coeff_val = 3;
 
       double surf_cover,S_theta,K_ads;
@@ -534,7 +537,9 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   {
     if (cmodel == SRA_KK::NOMODEL) return;
     if (cmodel == SRA_KK::SPECULAR) {       // SurfCollideSpecular::wrapper
-      MathExtraKokkos::reflect3(p->v,norm);
+      const int noslip_flag = useJp ? d_cmjp_flags(j,0) : d_cmip_flags(j,0);
+      if (noslip_flag) MathExtraKokkos::negate3(p->v);
+      else MathExtraKokkos::reflect3(p->v,norm);
       return;
     }
 
@@ -609,10 +614,10 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     if (rotstyle_ == SRA_KK::NONE) return 0.0;
     if (d_species[isp].rotdof < 2) return 0.0;
     if (rotstyle_ == SRA_KK::DISCRETE && d_species[isp].rotdof == 2) {
-      int irot = -log(rg.drand()) * temp / d_species[isp].rottemp[0];
+      int irot = -log(drand_open(rg)) * temp / d_species[isp].rottemp[0];
       eng = irot * boltz_ * d_species[isp].rottemp[0];
     } else if (rotstyle_ == SRA_KK::SMOOTH && d_species[isp].rotdof == 2) {
-      eng = -log(rg.drand()) * boltz_ * temp;
+      eng = -log(drand_open(rg)) * boltz_ * temp;
     } else {
       a = 0.5*d_species[isp].rotdof - 1.0;
       // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -636,11 +641,11 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     if (vibstyle_ == SRA_KK::NONE || d_species[isp].vibdof < 2) return 0.0;
     eng = 0.0;
     if (vibstyle_ == SRA_KK::DISCRETE && d_species[isp].vibdof == 2) {
-      int ivib = -log(rg.drand()) * temp / d_species[isp].vibtemp[0];
+      int ivib = -log(drand_open(rg)) * temp / d_species[isp].vibtemp[0];
       eng = ivib * boltz_ * d_species[isp].vibtemp[0];
     } else if (vibstyle_ == SRA_KK::SMOOTH || d_species[isp].vibdof >= 2) {
       if (d_species[isp].vibdof == 2)
-        eng = -log(rg.drand()) * boltz_ * temp;
+        eng = -log(drand_open(rg)) * boltz_ * temp;
       else if (d_species[isp].vibdof > 2) {
         a = 0.5*d_species[isp].vibdof - 1.0;
         // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -855,9 +860,9 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       double tangent1[3],tangent2[3];
       int isp = p->ispecies;
       double vrm = sqrt(2.0*boltz_*twall / d_species[isp].mass);
-      double vperp = vrm * sqrt(-log(rg.drand()));
+      double vperp = vrm * sqrt(-log(drand_open(rg)));
       double theta = MathConst::MY_2PI * rg.drand();
-      double vtangent = vrm * sqrt(-log(rg.drand()));
+      double vtangent = vrm * sqrt(-log(drand_open(rg)));
       double vtan1 = vtangent * sin(theta);
       double vtan2 = vtangent * cos(theta);
       double *v = p->v;
@@ -907,12 +912,12 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
     vrm = sqrt(2.0*boltz_ * twall / d_species[ispecies].mass);
 
-    double r_1 = sqrt(-acc_n*log(rg.drand()));
+    double r_1 = sqrt(-acc_n*log(drand_open(rg)));
     double theta_1 = MathConst::MY_2PI * rg.drand();
     double dot_norm = dot/vrm * sqrt(1-acc_n);
     vperp = vrm * sqrt(r_1*r_1 + dot_norm*dot_norm + 2*r_1*dot_norm*cos(theta_1));
 
-    double r_2 = sqrt(-acc_t*log(rg.drand()));
+    double r_2 = sqrt(-acc_t*log(drand_open(rg)));
     double theta_2 = MathConst::MY_2PI * rg.drand();
     double vtangent = tan1/vrm * sqrt(1-acc_t);
     vtan1 = vrm * (vtangent + r_2*cos(theta_2));
@@ -948,7 +953,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       double erot_mag = sqrt(p->erot*(1-acc_rot)/(boltz_*twall));
       double r_rot,cos_theta_rot,A_rot,X_rot;
       if (d_species[ispecies].rotdof == 2) {
-        r_rot = sqrt(-acc_rot*log(rg.drand()));
+        r_rot = sqrt(-acc_rot*log(drand_open(rg)));
         cos_theta_rot = cos(MathConst::MY_2PI*rg.drand());
       } else {
         A_rot = 0;
@@ -973,7 +978,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
         (1 - exp(-boltz_*d_species[ispecies].vibtemp[0])));
       evib_val = p->evib + evib_star;
       evib_mag = sqrt(evib_val*(1-acc_vib)/(boltz_*twall));
-      r_vib = sqrt(-acc_vib*log(rg.drand()));
+      r_vib = sqrt(-acc_vib*log(drand_open(rg)));
       cos_theta_vib = cos(MathConst::MY_2PI*rg.drand());
       evib_val = boltz_ * twall *
         (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
@@ -983,7 +988,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     else if (vibstyle_ == SRA_KK::SMOOTH || vibdof >= 2) {
       evib_mag = sqrt(p->evib*(1-acc_vib)/(boltz_*twall));
       if (vibdof == 2) {
-        r_vib = sqrt(-acc_vib*log(rg.drand()));
+        r_vib = sqrt(-acc_vib*log(drand_open(rg)));
         cos_theta_vib = cos(MathConst::MY_2PI*rg.drand());
       } else {
         A_vib = 0;
@@ -1033,9 +1038,9 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
     double vrm_n = sqrt(2.0*E_n / mass);
     double vrm_t = sqrt(2.0*E_t / mass);
-    double vperp = vrm_n * sqrt(-log(rg.drand()));
+    double vperp = vrm_n * sqrt(-log(drand_open(rg)));
     double theta = MathConst::MY_2PI * rg.drand();
-    double vtangent = vrm_t * sqrt(-log(rg.drand()));
+    double vtangent = vrm_t * sqrt(-log(drand_open(rg)));
     double vtan1 = vtangent * sin(theta);
     double vtan2 = vtangent * cos(theta);
 

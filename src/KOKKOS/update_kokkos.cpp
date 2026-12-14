@@ -134,6 +134,8 @@ UpdateKokkos::UpdateKokkos(SPARTA *sparta) : Update(sparta),
   , tmp_compute_isurf_grid_kk(sparta)
   , tmp_compute_react_isurf_grid_kk(sparta)
   , tmp_compute_react_surf_kk(sparta)
+  , tmp_compute_surf_coll_tally_kk(sparta)
+  , tmp_compute_surf_react_tally_kk(sparta)
 #endif
 {
   nslist_surf = nslist_isurf = nslist_react_isurf = nslist_react_surf = 0;
@@ -361,11 +363,24 @@ void UpdateKokkos::setup()
 
     // surf
 
-    if (surf->exist)
+    // owned surf custom vectors/arrays written on the host before the first
+    //   run (custom surf ... set, read_surf custom columns, read_restart) are
+    //   never claimed there, so claim them here as the non-prewrap branch
+    //   below does with ALL_MASK; without it the sync(Device) in move()
+    //   copies nothing and the device copy stays stale
+
+    if (surf->exist) {
       surf_kk->wrap_kokkos();
+      surf_kk->modify(Host,CUSTOM_MASK);
+    }
 
     sparta->kokkos->prewrap = 0;
   } else {
+
+    // mixtures/species may have changed since the last run
+
+    particle_kk->update_species2group();
+
     grid_kk->modify(Host,ALL_MASK);
     grid_kk->update_hash();
 
@@ -555,6 +570,15 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
   int pstart,pstop,entryexit,any_entryexit;
   int continue_loop_flag = 0;
 
+  // whether the move kernel accumulates counters via parallel_reduce
+  //   (ATOMIC_REDUCTION = -1) rather than into d_scalars, must mirror the
+  //   kernel dispatch below
+
+  bool use_reduce = sparta->kokkos->need_atomics && !sparta->kokkos->atomic_reduction;
+#if !defined SPARTA_KOKKOS_GPU && defined KOKKOS_ENABLE_SERIAL
+  if constexpr(std::is_same<DeviceType,Kokkos::Serial>::value) use_reduce = false;
+#endif
+
   // extend migration list if necessary
 
   int maxlocal = particle->maxlocal;
@@ -573,7 +597,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
   nscheck_one = nscollide_one = 0;
   surf->nreact_one = 0;
 
-  if (!sparta->kokkos->need_atomics || sparta->kokkos->atomic_reduction) {
+  if (!use_reduce) {
     h_ntouch_one() = 0;
     h_nexit_one() = 0;
     h_nboundary_one() = 0;
@@ -639,10 +663,16 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
   // evaluate once every fieldfreq steps b/c time-dependent
   // fix calculates field acting at center point of all grid cells
 
-  if (fstyle == GFIELD && fieldfreq && ((ntimestep-1) % fieldfreq == 0)) {
+  if (fstyle == GFIELD && fieldfreq && ((ntimestep-1) % fieldfreq == 0))
     modify->fix[ifieldfix]->compute_field();
+
+  // refresh the handle on every step, not only when compute_field() ran:
+  //   a field fix can also re-evaluate (and reallocate) its per-grid array
+  //   when the grid changes (load balance, adaptation), and a stale handle
+  //   would then be shorter than, or out of step with, the new cell list
+
+  if (fstyle == GFIELD)
     d_fieldfix_array_grid = KKBaseFieldFix->d_array_grid;
-  }
 
   // one or more loops over particles
   // first iteration = all my particles
@@ -653,9 +683,15 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
     if (!continue_loop_flag)
       niterate++;
 
-    d_particles = particle_kk->k_particles.view_device();
+    // sync before taking the device handles below, so no handle is taken
+    //   from a side that is still owed a copy
 
     GridKokkos* grid_kk = ((GridKokkos*)grid);
+    particle_kk->sync(Device,PARTICLE_MASK);
+    grid_kk->sync(Device,CELL_MASK|PCELL_MASK|SINFO_MASK|PLEVEL_MASK);
+
+    d_particles = particle_kk->k_particles.view_device();
+
     d_cells = grid_kk->k_cells.view_device();
     d_sinfo = grid_kk->k_sinfo.view_device();
     d_pcells = grid_kk->k_pcells.view_device();
@@ -703,9 +739,6 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
         d_particles = particle_kk->k_particles.view_device();
       }
     }
-
-    particle_kk->sync(Device,PARTICLE_MASK);
-    grid_kk->sync(Device,CELL_MASK|PCELL_MASK|SINFO_MASK|PLEVEL_MASK);
 
     // may be able to move this outside of the while loop
     grid_kk_copy.copy(grid_kk);
@@ -862,7 +895,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
 
     int error_flag;
 
-    if (!sparta->kokkos->need_atomics || sparta->kokkos->atomic_reduction) {
+    if (!use_reduce) {
       ntouch_one += h_ntouch_one();
       nexit_one += h_nexit_one();
       nboundary_one += h_nboundary_one();
@@ -907,6 +940,16 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
       pstart = pstop;
       pstop = particle->nlocal;
       continue_loop_flag = 1;
+
+      // newly created particles may also need to migrate
+      // each moved particle adds at most one mlist entry, so extend the
+      //   migration list if necessary, keeping the nmigrate entries
+      //   already recorded in this iteration (the device copy is current)
+
+      if (nmigrate + (pstop-pstart) > maxmigrate) {
+        maxmigrate = MAX(particle->maxlocal,nmigrate + (pstop-pstart));
+        memoryKK->grow_kokkos(k_mlist,mlist,maxmigrate,"particle:mlist");
+      }
       continue;
     }
 
@@ -1232,6 +1275,22 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
     if (niterate > 1) return;
   }
 
+  // a reaction product discarded during a surface collision earlier in
+  //   this move (e.g. by fix ambipolar or piston) is not moved, but it must
+  //   go on the migrate list, since migration is what deletes it
+
+  if (pflag == PDISCARD) {
+    int indx;
+    if (ATOMIC_REDUCTION == 0) {
+      indx = d_nmigrate();
+      d_nmigrate()++;
+    } else {
+      indx = Kokkos::atomic_fetch_add(&d_nmigrate(),1);
+    }
+    k_mlist.view_device()[indx] = i;
+    return;
+  }
+
   x = particle_i.x;
   v = particle_i.v;
   exclude = -1;
@@ -1553,10 +1612,14 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
     }
 
     if (DIM == 1) {
-      if (x[1] == lo[1] && (pflag == PEXIT || v[1] < 0.0)) {
+      // a particle on the axis (lo[1] = 0) cannot cross it, the straight
+      //   y,z move is remapped to r >= 0 by axi_remap() at the end of the move
+      //   skip both tests, else axi_horizontal_line() returns a crossing at t = 0
+
+      if (lo[1] > 0.0 && x[1] == lo[1] && (pflag == PEXIT || v[1] < 0.0)) {
         frac = 0.0;
         outface = YLO;
-      } else if (GeometryKokkos::
+      } else if ((lo[1] > 0.0 || x[1] > 0.0) && GeometryKokkos::
                  axi_horizontal_line(dtremain,x,v,lo[1],itmp,tc,tmp)) {
         newfrac = tc/dtremain;
         if (newfrac < frac) {
@@ -2112,6 +2175,7 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
         }
         bflag = SURFACE;
       } else {
+        jpart = NULL;   // as in Domain::collide(), no product particle here
         bflag = domain_kk_copy.obj.collide_kokkos(ipart,outface,lo,hi,xnew/*,dtremain*/,reaction);
       }
 
@@ -2587,6 +2651,8 @@ void UpdateKokkos::setup_surf_tally_copies()
   for (int i = nisurf; i < KOKKOS_MAX_SLIST; i++) slist_active_isurf_copy[i].copy(&tmp_compute_isurf_grid_kk);
   for (int i = nrisurf; i < KOKKOS_MAX_SLIST; i++) slist_active_react_isurf_copy[i].copy(&tmp_compute_react_isurf_grid_kk);
   for (int i = nrsurf; i < KOKKOS_MAX_SLIST; i++) slist_active_react_surf_copy[i].copy(&tmp_compute_react_surf_kk);
+  for (int i = nct; i < KOKKOS_MAX_SLIST; i++) slist_active_coll_tally_copy[i].copy(&tmp_compute_surf_coll_tally_kk);
+  for (int i = nrt; i < KOKKOS_MAX_SLIST; i++) slist_active_react_tally_copy[i].copy(&tmp_compute_surf_react_tally_kk);
 #else
   tally_buf_sync(k_slist_isurf,d_slist_isurf);
   tally_buf_sync(k_slist_react_isurf,d_slist_react_isurf);
@@ -2697,19 +2763,30 @@ namespace {
   }
 }
 
+/* ----------------------------------------------------------------------
+   true if style is base or base + "/kk" (explicit Kokkos style name)
+------------------------------------------------------------------------- */
+
+static int sc_style_is(const char *style, const char *base)
+{
+  const size_t n = strlen(base);
+  if (strncmp(style,base,n) != 0) return 0;
+  return (style[n] == '\0' || strcmp(&style[n],"/kk") == 0);
+}
+
 /* ---------------------------------------------------------------------- */
 
 int UpdateKokkos::surf_collide_style_tag(SurfCollide *sc)
 {
-  if (strcmp(sc->style,"specular") == 0) return SC_SPECULAR;
-  if (strcmp(sc->style,"diffuse") == 0) return SC_DIFFUSE;
-  if (strcmp(sc->style,"vanish") == 0) return SC_VANISH;
-  if (strcmp(sc->style,"piston") == 0) return SC_PISTON;
-  if (strcmp(sc->style,"transparent") == 0) return SC_TRANSPARENT;
-  if (strcmp(sc->style,"adiabatic") == 0) return SC_ADIABATIC;
-  if (strcmp(sc->style,"impulsive") == 0) return SC_IMPULSIVE;
-  if (strcmp(sc->style,"td") == 0) return SC_TD;
-  if (strcmp(sc->style,"cll") == 0) return SC_CLL;
+  if (sc_style_is(sc->style,"specular")) return SC_SPECULAR;
+  if (sc_style_is(sc->style,"diffuse")) return SC_DIFFUSE;
+  if (sc_style_is(sc->style,"vanish")) return SC_VANISH;
+  if (sc_style_is(sc->style,"piston")) return SC_PISTON;
+  if (sc_style_is(sc->style,"transparent")) return SC_TRANSPARENT;
+  if (sc_style_is(sc->style,"adiabatic")) return SC_ADIABATIC;
+  if (sc_style_is(sc->style,"impulsive")) return SC_IMPULSIVE;
+  if (sc_style_is(sc->style,"td")) return SC_TD;
+  if (sc_style_is(sc->style,"cll")) return SC_CLL;
   return -1;
 }
 

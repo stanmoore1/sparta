@@ -73,6 +73,7 @@ FixController::FixController(SPARTA *sparta, int narg, char **arg) :
     if (suffix[strlen(suffix)-1] != ']')
       error->all(FLERR,"Illegal fix controller command");
     pvindex = atoi(ptr+1);
+    if (pvindex <= 0 && ptr[1] != '*') error->all(FLERR,"Illegal fix controller command");
     *ptr = '\0';
   } else pvindex = 0;
 
@@ -137,6 +138,7 @@ FixController::FixController(SPARTA *sparta, int narg, char **arg) :
   control = input->variable->compute_equal(ivariable);
 
   firsttime = 1;
+  err = olderr = deltaerr = sumerr = 0.0;
 
   // this fix reads one global value and sets an internal variable; it never
   //   writes particle data, so the Kokkos wrapper need not push particles

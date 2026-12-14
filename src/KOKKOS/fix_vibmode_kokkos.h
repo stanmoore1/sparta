@@ -80,11 +80,12 @@ void FixVibmodeKokkos::update_custom_kokkos(int index, double temp_thermal,
 
   // single mode, evib already set by Particle::evib()
   // just convert evib back to mode level
+  // round to nearest, since evib = ivib*boltz*vibtemp suffers roundoff
 
   if (nmode == 1) {
     d_vibmode(index,0) = static_cast<int>
       (d_particles[index].evib / boltz /
-       d_species[isp].vibtemp[0]);
+       d_species[isp].vibtemp[0] + 0.5);
     return;
   }
 
@@ -96,7 +97,7 @@ void FixVibmodeKokkos::update_custom_kokkos(int index, double temp_thermal,
   rand_type rand_gen = rand_pool.get_state();
 
   for (int imode = 0; imode < nmode; imode++) {
-    const int ivib = static_cast<int> (-log(rand_gen.drand()) * temp_vib /
+    const int ivib = static_cast<int> (-log(drand_open(rand_gen)) * temp_vib /
                                        d_species[isp].vibtemp[imode]);
     d_vibmode(index,imode) = ivib;
     evib += ivib * boltz * d_species[isp].vibtemp[imode];

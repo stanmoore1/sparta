@@ -43,6 +43,8 @@ FixEmit::FixEmit(SPARTA *sparta, int narg, char **arg) :
   size_vector = 2;
   global_freq = 1;
   gridmigrate = 1;
+  region = NULL;
+  idregion = NULL;
 
   // RNG
 
@@ -63,6 +65,7 @@ FixEmit::~FixEmit()
   if (copymode) return;
 
   delete random;
+  delete [] idregion;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -80,6 +83,14 @@ void FixEmit::init()
 {
   particle->exist = 1;
   ntotal = 0;
+
+  // re-resolve region, since region delete can free or move regions
+
+  if (idregion) {
+    int iregion = domain->find_region(idregion);
+    if (iregion < 0) error->all(FLERR,"Fix emit region does not exist");
+    region = domain->regions[iregion];
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -131,14 +142,14 @@ void FixEmit::create_tasks()
     if (cells[icell].nsplit <= 0) continue;
     if (cinfo[icell].type == INSIDE) continue;
     if (region && region->bboxflag) {
-      rflag = 1;
-      if (cells[icell].hi[0] > region->extent_xlo &&
-          cells[icell].lo[0] < region->extent_xhi) rflag = 0;
-      if (cells[icell].hi[1] > region->extent_ylo &&
-          cells[icell].lo[1] < region->extent_yhi) rflag = 0;
+      rflag = 0;
+      if (cells[icell].hi[0] <= region->extent_xlo ||
+          cells[icell].lo[0] >= region->extent_xhi) rflag = 1;
+      if (cells[icell].hi[1] <= region->extent_ylo ||
+          cells[icell].lo[1] >= region->extent_yhi) rflag = 1;
       if (dimension == 3) {
-        if (cells[icell].hi[2] > region->extent_zlo &&
-            cells[icell].lo[2] < region->extent_zhi) rflag = 0;
+        if (cells[icell].hi[2] <= region->extent_zlo ||
+            cells[icell].lo[2] >= region->extent_zhi) rflag = 1;
       }
       if (rflag) continue;
     }
@@ -161,10 +172,16 @@ void FixEmit::create_tasks()
      could take too many iterations of double do while loop,
      e.g. in FixEmitFace::perform_task(),
      to generate an inward velocity for the particle
+   vscale = 0.0 (zero thermal temperature) has no thermal flux; return 0.0
+     rather than evaluating indot/vscale = 0/0 = NaN.  The zero-temperature
+     limit is only zero flux when indot <= 0.0; callers that allow a zero
+     temperature must ensure the stream velocity there is zero, e.g.
+     FixEmitFaceFile::check_mesh_values()
 ------------------------------------------------------------------------- */
 
 double FixEmit::mol_inflow(double indot, double vscale, double fraction)
 {
+  if (vscale <= 0.0) return 0.0;
   double scosine = indot / vscale;
   if (scosine < -3.0) return 0.0;
   double inward_number_flux = vscale*fraction *
@@ -207,6 +224,7 @@ void FixEmit::options(int narg, char **arg)
   nevery = 1;
   perspecies = 1;
   region = NULL;
+  idregion = NULL;
 
   int iarg = 0;
   while (iarg < narg) {
@@ -227,6 +245,9 @@ void FixEmit::options(int narg, char **arg)
       if (iregion < 0)
         error->all(FLERR,"Fix emit region does not exist");
       region = domain->regions[iregion];
+      delete [] idregion;
+      idregion = new char[strlen(arg[iarg+1])+1];
+      strcpy(idregion,arg[iarg+1]);
       iarg += 2;
 
     } else iarg += option(narg-iarg,&arg[iarg]);

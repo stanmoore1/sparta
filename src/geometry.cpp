@@ -15,8 +15,8 @@
 #include "geometry.h"
 #include "math_extra.h"
 
-#define MIN(A,B) ((A) < (B)) ? (A) : (B)
-#define MAX(A,B) ((A) > (B)) ? (A) : (B)
+#define MIN(A,B) (((A) < (B)) ? (A) : (B))
+#define MAX(A,B) (((A) > (B)) ? (A) : (B))
 
 #define EPSSQ 1.0e-16
 #define EPSSQNEG -1.0e-16
@@ -767,8 +767,14 @@ bool axi_line_intersect(double tdelta, double *x, double *v,
     double c = x21sq*x[1]*x[1] - y21sq*x[0]*x[0] -
       2.0*y21*x[0]*dconst - dconst*dconst;
 
+    // a = 0.0: equation is linear with a single root
+    // if selfflag, particle starts on the line and that root is the
+    //   self-crossing at time = 0.0, which the nc == 2 test below cannot
+    //   discard, so there is no collision
+
     if (a == 0.0) {
       if (b == 0.0) return false;
+      if (selfflag) return false;
       nc = 1;
       t1 = t2 = -0.5 * c / b;
     } else {
@@ -1262,11 +1268,11 @@ int point_in_tri(double *x, double *p1, double *p2, double *p3, double *norm)
 
   // if (pt - vertex) dotted into tri edge normal < 0, then outside tri
 
-  MathExtra::sub3(p1,x,diff);
+  MathExtra::sub3(x,p1,diff);
   if (MathExtra::dot3(diff,enorm1) < 0.0) return 0;
-  MathExtra::sub3(p2,x,diff);
+  MathExtra::sub3(x,p2,diff);
   if (MathExtra::dot3(diff,enorm2) < 0.0) return 0;
-  MathExtra::sub3(p3,x,diff);
+  MathExtra::sub3(x,p3,diff);
   if (MathExtra::dot3(diff,enorm3) < 0.0) return 0;
   return 1;
 }
@@ -1592,7 +1598,14 @@ double poly_area(int npoint, double *cpath, double* center)
     area += tri_area;
   }
 
-  MathExtra::scale3(1.0/area,center);
+  // degenerate (zero-area) polygon: use 1st point as center to avoid NaN
+
+  if (area > 0.0) MathExtra::scale3(1.0/area,center);
+  else {
+    center[0] = pt0[0];
+    center[1] = pt0[1];
+    center[2] = pt0[2];
+  }
 
   return area;
 }
