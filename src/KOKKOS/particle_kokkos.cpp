@@ -405,9 +405,12 @@ void ParticleKokkos::sort_kokkos()
       Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagParticleCount<0> >(0,nlocal),*this);
     copymode = 0;
 
+    // react/extra headroom (cellcount_react()), as for the dense layout:
+    //   ignored with react/retry
+
     double extra = 1.0;
     if (react) {
-      extra = MAX(1.0,sparta->kokkos->react_extra);
+      if (!sparta->kokkos->react_retry_flag) extra = MAX(1.0,sparta->kokkos->react_extra);
       grid_kk->d_plist.pad = MAX(grid_kk->d_plist.pad,FLAT_PAD);
     } else grid_kk->d_plist.pad = 0;
 

@@ -102,8 +102,11 @@ routines, so two workarounds are provided. The default is to use the
 to store new particles. For example, if *react/extra* is set to 1.1,
 then the memory is over-allocated by 10%. The per-grid-cell particle
 lists used in collisions also keep at least 8 spare entries, or half
-the largest number of particles in a cell if that is more, since a
-cell can gain several reaction products in one timestep. If this space
+the number of particles in the cell if that is more, since a
+cell can gain several reaction products in one timestep (with the
+*dense* layout of the *plist* keyword, this applies to the fullest
+cell; with *flat* and *sliced*\ , to every cell holding at least two
+particles). If this space
 is still not sufficient to hold new particles, the code will error out
 and the simulation must be restarted using a larger value for
 *react/extra*\ .
@@ -164,9 +167,10 @@ memory than *flat*\ . *Flat* can be faster than *sliced* for adapted
 grids with near-neighbor collisions (see the
 :doc:`collide\_modify <collide_modify>` nearcp option), where each thread
 scans many particles in its own cell. When reactions are defined, each
-cell's list in the *flat* and *sliced* layouts is padded by the
-*react/extra* factor plus a few slots, and the padding is increased
-automatically if a cell overflows and *react/retry* is set to *yes*\ .
+cell's list in the *flat* and *sliced* layouts is padded by a few
+slots, plus the *react/extra* headroom described above unless
+*react/retry* is set to *yes*\ , in which case the padding is increased
+automatically if a cell overflows.
 
 The *comm/batch* keyword chooses how irregular communication, such as
 particle migration and the FFT grid computes, sends its messages.

@@ -86,7 +86,6 @@ enum{CONSTANT,VARIABLE};
 #define DELTADELETE 1024
 #define DELTAELECTRON 128
 #define DELTACELLCOUNT 2
-#define CELLCOUNT_REACT_MIN 8     // spare per-cell slots with react/extra
 
 // size requested on a retry after a list overflow: grow geometrically
 //   (by at least delta, else by half the current size) so a react/retry
@@ -102,25 +101,6 @@ enum{CONSTANT,VARIABLE};
 
 #define EPSZERO 1.0e-14
 #define BIG 1.0e20
-
-/* ----------------------------------------------------------------------
-   per-cell list size for a collision pass that can create particles
-   react/extra over-allocates by a factor, but per-cell counts are a few
-     tens, so 10% leaves room for only one or two reaction products in the
-     fullest cell, and without react/retry an overflow stops the run.  A hot
-     dissociating cell can gain more than 8 products in one step (products
-     collide again, and NTC can attempt more than np/2 pairs), so keep at
-     least half the count, and CELLCOUNT_REACT_MIN, as spare slots: the
-     list holds one int per slot, ~2 bytes per particle.  extra_factor = 1
-     (no reactions, or react/retry) leaves the size unchanged
-------------------------------------------------------------------------- */
-
-static int cellcount_react(int count, double extra_factor)
-{
-  if (extra_factor <= 1.0) return count;
-  return MAX(static_cast<int>(count*extra_factor),
-             count + MAX(CELLCOUNT_REACT_MIN,count/2));
-}
 
 /* ---------------------------------------------------------------------- */
 
@@ -1330,8 +1310,11 @@ void CollideVSSKokkos::regrow_flat_plist()
 {
   GridKokkos* grid_kk = (GridKokkos*) grid;
 
+  // react/extra headroom, as for the dense layout: ignored with react/retry
+
   double extra = 1.0;
-  if (react) extra = MAX(1.0,sparta->kokkos->react_extra);
+  if (react && !sparta->kokkos->react_retry_flag)
+    extra = MAX(1.0,sparta->kokkos->react_extra);
 
   d_plist = {};
   grid_kk->d_plist.regrow_flat(grid_kk->d_cellcount,extra,

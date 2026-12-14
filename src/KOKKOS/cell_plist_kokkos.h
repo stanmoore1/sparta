@@ -29,6 +29,34 @@ typedef DAT::t_bigint_1d t_plist_offset_1d;
 typedef DAT::t_int_1d t_plist_offset_1d;
 #endif
 
+/* ----------------------------------------------------------------------
+   per-cell list size for a collision pass that can create particles,
+     for the dense width (count = largest per-cell count) and for each
+     cell of the flat layouts
+   react/extra over-allocates by a factor, but per-cell counts are a few
+     tens, so 10% leaves room for only one or two reaction products in the
+     fullest cell, and without react/retry an overflow stops the run.  A hot
+     dissociating cell can gain more than 8 products in one step (products
+     collide again, and NTC can attempt more than np/2 pairs), so keep at
+     least half the count, and CELLCOUNT_REACT_MIN, as spare slots: the
+     list holds one int per slot, ~2 bytes per particle.  A cell with fewer
+     than 2 particles has no collision pair, so it gains no products and
+     keeps its count (the flat layouts then still scale with the particle
+     count).  extra = 1 (no reactions, or react/retry) leaves the size
+     unchanged
+------------------------------------------------------------------------- */
+
+#define CELLCOUNT_REACT_MIN 8     // spare per-cell slots with react/extra
+
+KOKKOS_INLINE_FUNCTION
+int cellcount_react(const int count, const double extra)  // KK_DOUBLE: integer capacity
+{
+  if (!(extra > static_cast<double>(1.0)) || count < 2) return count;  // KK_DOUBLE: integer capacity
+  const int byfactor = count + static_cast<int> ((extra-1.0)*count + 0.999999);  // KK_DOUBLE: integer capacity
+  const int bymin = count + (CELLCOUNT_REACT_MIN > count/2 ? CELLCOUNT_REACT_MIN : count/2);
+  return byfactor > bymin ? byfactor : bymin;
+}
+
 // the dense layout indexes with 32-bit arithmetic except under
 //   SPARTA_BIGBIG, see KKBigView in kokkos_type.h, so in the default build
 //   a dense array must hold at most 2^31-1 entries; the callers stop with
