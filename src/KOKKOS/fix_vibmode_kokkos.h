@@ -84,8 +84,8 @@ void FixVibmodeKokkos::update_custom_kokkos(int index, KK_FLOAT temp_thermal,
 
   if (nmode == 1) {
     d_vibmode(index,0) = static_cast<int>
-      (d_particles[index].evib / boltz /
-       d_species[isp].vibtemp[0] + 0.5);
+      (static_cast<double>(d_particles[index].evib / boltz) /  // KK_DOUBLE: int level
+       static_cast<double>(d_species[isp].vibtemp[0]) + static_cast<double>(0.5));  // KK_DOUBLE: int level
     return;
   }
 
@@ -97,8 +97,9 @@ void FixVibmodeKokkos::update_custom_kokkos(int index, KK_FLOAT temp_thermal,
   rand_type rand_gen = rand_pool.get_state();
 
   for (int imode = 0; imode < nmode; imode++) {
-    const int ivib = static_cast<int> (-Kokkos::log(drand_open(rand_gen)) * temp_vib /
-                                       d_species[isp].vibtemp[imode]);
+    const int ivib = static_cast<int> (-Kokkos::log(drand_open(rand_gen)) *
+                                       static_cast<double>(temp_vib) /  // KK_DOUBLE: int level
+                                       static_cast<double>(d_species[isp].vibtemp[imode]));  // KK_DOUBLE: int level
     d_vibmode(index,imode) = ivib;
     evib += ivib * boltz * d_species[isp].vibtemp[imode];
   }

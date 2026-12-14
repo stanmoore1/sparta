@@ -73,7 +73,7 @@ void FixTempGlobalRescaleKokkos::end_of_step()
   // rescale all particle velocities
 
   t_target = t_current - fraction*(t_current-t_target);
-  vscale = sqrt(t_target/t_current);
+  vscale = static_cast<KK_FLOAT>(sqrt(t_target/t_current));
 
   // 2nd pass: rescale velocities of all my particles
 
@@ -90,7 +90,7 @@ KOKKOS_INLINE_FUNCTION
 void FixTempGlobalRescaleKokkos::operator()(TagFixTempGlobalRescale_reduce,
                                             const int &i, double &t) const {  // KK_DOUBLE: reduction value
   const KK_FLOAT *v = d_particles[i].v;
-  t += (v[0]*v[0] + v[1]*v[1] + v[2]*v[2]) *
+  t += static_cast<double>(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]) *  // KK_DOUBLE: reduction value
     d_species[d_particles[i].ispecies].mass;
 }
 

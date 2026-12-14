@@ -88,8 +88,10 @@ class FixAmbipolarKokkos : public FixAmbipolar {
 
     d_ionambi[index] = 1;
 
-    const KK_FLOAT vscale = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0) * boltz * temp_thermal /
-                               d_species[especies].mass);
+    const KK_FLOAT vscale =
+      static_cast<KK_FLOAT>(Kokkos::sqrt(static_cast<double>(2.0) * boltz *  // KK_DOUBLE: mass is double
+                                         static_cast<double>(temp_thermal) /  // KK_DOUBLE: mass is double
+                                         d_species[especies].mass));
 
     rand_type rand_gen = rand_pool.get_state();
 
@@ -98,9 +100,9 @@ class FixAmbipolarKokkos : public FixAmbipolar {
     const KK_FLOAT theta1 = static_cast<KK_FLOAT>(MathConst::MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
     const KK_FLOAT theta2 = static_cast<KK_FLOAT>(MathConst::MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
 
-    d_velambi(index,0) = vstream[0] + vn*Kokkos::cos(theta1);
-    d_velambi(index,1) = vstream[1] + vr*Kokkos::cos(theta2);
-    d_velambi(index,2) = vstream[2] + vr*Kokkos::sin(theta2);
+    d_velambi(index,0) = static_cast<KK_FLOAT>(vstream[0]) + vn*Kokkos::cos(theta1);
+    d_velambi(index,1) = static_cast<KK_FLOAT>(vstream[1]) + vr*Kokkos::cos(theta2);
+    d_velambi(index,2) = static_cast<KK_FLOAT>(vstream[2]) + vr*Kokkos::sin(theta2);
 
     rand_pool.free_state(rand_gen);
   }
@@ -139,8 +141,9 @@ class FixAmbipolarKokkos : public FixAmbipolar {
       if (d_ions[ispecies] == 1) return;
       if (d_ions[d_particles[i].ispecies] == 0) return;
       if (d_particles[j].ispecies != especies) return;
-      update_custom_kokkos(i,temp_thermal,temp_thermal,
-                           temp_thermal,vstream);
+      const KK_FLOAT temp_thermal_kk = static_cast<KK_FLOAT>(temp_thermal);
+      update_custom_kokkos(i,temp_thermal_kk,temp_thermal_kk,
+                           temp_thermal_kk,vstream);
       j = -1;
     }
   }
