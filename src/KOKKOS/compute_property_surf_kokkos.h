@@ -45,7 +45,7 @@ class ComputePropertySurfKokkos : public ComputePropertySurf, public KokkosBase 
     if (dim == 2) {
       const auto &L = d_lines[m];
       switch (field) {
-      case ID:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_FLOAT>(L.id));
+      case ID:    return static_cast<KK_ACC_FLOAT>(L.id);
       case V1X:   return static_cast<KK_ACC_FLOAT>(L.p1[0]);
       case V1Y:   return static_cast<KK_ACC_FLOAT>(L.p1[1]);
       case V2X:   return static_cast<KK_ACC_FLOAT>(L.p2[0]);
@@ -60,7 +60,7 @@ class ComputePropertySurfKokkos : public ComputePropertySurf, public KokkosBase 
     } else {
       const auto &T = d_tris[m];
       switch (field) {
-      case ID:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_FLOAT>(T.id));
+      case ID:    return static_cast<KK_ACC_FLOAT>(T.id);
       case V1X:   return static_cast<KK_ACC_FLOAT>(T.p1[0]);
       case V1Y:   return static_cast<KK_ACC_FLOAT>(T.p1[1]);
       case V1Z:   return static_cast<KK_ACC_FLOAT>(T.p1[2]);
