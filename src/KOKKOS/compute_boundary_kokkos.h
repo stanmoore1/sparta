@@ -84,7 +84,7 @@ void boundary_tally_kk(KK_POS_FLOAT dtremain,
   KK_ACC_FLOAT vnorm[3],vtang[3],pdelta[3],pnorm[3],ptang[3];
 
   KK_ACC_FLOAT origmass,imass,jmass,pre;
-  KK_ACC_FLOAT weight = weightflag ? iorig->weight : static_cast<KK_ACC_FLOAT>(1.0);
+  KK_ACC_FLOAT weight = weightflag ? static_cast<KK_ACC_FLOAT>(iorig->weight) : static_cast<KK_ACC_FLOAT>(1.0);
   origmass = d_species[origspecies].mass * weight;
   if (ip) imass = d_species[ip->ispecies].mass * weight;
   if (jp) jmass = d_species[jp->ispecies].mass * weight;
@@ -120,7 +120,7 @@ void boundary_tally_kk(KK_POS_FLOAT dtremain,
       case PRESS:
         if (!nflag) {
           nflag = 1;
-          pre = MathExtraKokkos::dot3(vorig,norm);
+          pre = static_cast<KK_ACC_FLOAT>(MathExtraKokkos::dot3(vorig,norm));
         }
         a_myarray(iface,k++) -= origmass * pre;
         break;
@@ -149,19 +149,19 @@ void boundary_tally_kk(KK_POS_FLOAT dtremain,
         a_myarray(iface,k++) += origmass * vtang[2];
         break;
       case KE:
-        vsqpre = MathExtraKokkos::lensq3(vorig);
+        vsqpre = static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(vorig));
         a_myarray(iface,k++) += static_cast<KK_ACC_FLOAT>(0.5) * mvv2e * origmass * vsqpre;
         break;
       case EROT:
-        a_myarray(iface,k++) += weight * iorig->erot;
+        a_myarray(iface,k++) += weight * static_cast<KK_ACC_FLOAT>(iorig->erot);
         break;
       case EVIB:
-        a_myarray(iface,k++) += weight * iorig->evib;
+        a_myarray(iface,k++) += weight * static_cast<KK_ACC_FLOAT>(iorig->evib);
         break;
       case ETOT:
-        vsqpre = MathExtraKokkos::lensq3(vorig);
+        vsqpre = static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(vorig));
         a_myarray(iface,k++) += static_cast<KK_ACC_FLOAT>(0.5)*mvv2e*origmass*vsqpre +
-          weight*(iorig->erot+iorig->evib);
+          weight*static_cast<KK_ACC_FLOAT>(iorig->erot+iorig->evib);
         break;
       }
     }
@@ -227,10 +227,10 @@ void boundary_tally_kk(KK_POS_FLOAT dtremain,
         a_myarray(iface,k++) -= ptang[2];
         break;
       case KE:
-        vsqpre = origmass * MathExtraKokkos::lensq3(vorig);
-        if (ip) ivsqpost = imass * MathExtraKokkos::lensq3(ip->v);
+        vsqpre = origmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(vorig));
+        if (ip) ivsqpost = imass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(ip->v));
         else ivsqpost = 0.0;
-        if (jp) jvsqpost = jmass * MathExtraKokkos::lensq3(jp->v);
+        if (jp) jvsqpost = jmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(jp->v));
         else jvsqpost = 0.0;
         a_myarray(iface,k++) -= static_cast<KK_ACC_FLOAT>(0.5)*mvv2e * (ivsqpost + jvsqpost - vsqpre);
         break;
@@ -239,25 +239,25 @@ void boundary_tally_kk(KK_POS_FLOAT dtremain,
         else ierot = 0.0;
         if (jp) jerot = jp->erot;
         else jerot = 0.0;
-        a_myarray(iface,k++) -= weight * (ierot + jerot - iorig->erot);
+        a_myarray(iface,k++) -= weight * static_cast<KK_ACC_FLOAT>(ierot + jerot - iorig->erot);
         break;
       case EVIB:
         if (ip) ievib = ip->evib;
         else ievib = 0.0;
         if (jp) jevib = jp->evib;
         else jevib = 0.0;
-        a_myarray(iface,k++) -= weight * (ievib + jevib - iorig->evib);
+        a_myarray(iface,k++) -= weight * static_cast<KK_ACC_FLOAT>(ievib + jevib - iorig->evib);
         break;
       case ETOT:
-        vsqpre = origmass * MathExtraKokkos::lensq3(vorig);
-        otherpre = iorig->erot + iorig->evib;
+        vsqpre = origmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(vorig));
+        otherpre = static_cast<KK_ACC_FLOAT>(iorig->erot + iorig->evib);
         if (ip) {
-          ivsqpost = imass * MathExtraKokkos::lensq3(ip->v);
-          iother = ip->erot + ip->evib;
+          ivsqpost = imass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(ip->v));
+          iother = static_cast<KK_ACC_FLOAT>(ip->erot + ip->evib);
         } else ivsqpost = iother = 0.0;
         if (jp) {
-          jvsqpost = jmass * MathExtraKokkos::lensq3(jp->v);
-          jother = jp->erot + jp->evib;
+          jvsqpost = jmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(jp->v));
+          jother = static_cast<KK_ACC_FLOAT>(jp->erot + jp->evib);
         } else jvsqpost = jother = 0.0;
         a_myarray(iface,k++) -= static_cast<KK_ACC_FLOAT>(0.5)*mvv2e*(ivsqpost + jvsqpost - vsqpre) +
           weight * (iother + jother - otherpre);

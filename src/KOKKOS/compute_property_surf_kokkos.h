@@ -45,42 +45,42 @@ class ComputePropertySurfKokkos : public ComputePropertySurf, public KokkosBase 
     if (dim == 2) {
       const auto &L = d_lines[m];
       switch (field) {
-      case ID:    return (KK_FLOAT) L.id;
-      case V1X:   return L.p1[0];
-      case V1Y:   return L.p1[1];
-      case V2X:   return L.p2[0];
-      case V2Y:   return L.p2[1];
-      case XC:    return static_cast<KK_POS_FLOAT>(0.5)*(L.p1[0]+L.p2[0]);
-      case YC:    return static_cast<KK_POS_FLOAT>(0.5)*(L.p1[1]+L.p2[1]);
+      case ID:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_FLOAT>(L.id));
+      case V1X:   return static_cast<KK_ACC_FLOAT>(L.p1[0]);
+      case V1Y:   return static_cast<KK_ACC_FLOAT>(L.p1[1]);
+      case V2X:   return static_cast<KK_ACC_FLOAT>(L.p2[0]);
+      case V2Y:   return static_cast<KK_ACC_FLOAT>(L.p2[1]);
+      case XC:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_POS_FLOAT>(0.5)*(L.p1[0]+L.p2[0]));
+      case YC:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_POS_FLOAT>(0.5)*(L.p1[1]+L.p2[1]));
       case AREA:  { KK_POS_FLOAT p12[3]; MathExtraKokkos::sub3(L.p2,L.p1,p12);
-                    return MathExtraKokkos::len3(p12); }
-      case NORMX: return L.norm[0];
-      case NORMY: return L.norm[1];
+                    return static_cast<KK_ACC_FLOAT>(MathExtraKokkos::len3(p12)); }
+      case NORMX: return static_cast<KK_ACC_FLOAT>(L.norm[0]);
+      case NORMY: return static_cast<KK_ACC_FLOAT>(L.norm[1]);
       }
     } else {
       const auto &T = d_tris[m];
       switch (field) {
-      case ID:    return (KK_FLOAT) T.id;
-      case V1X:   return T.p1[0];
-      case V1Y:   return T.p1[1];
-      case V1Z:   return T.p1[2];
-      case V2X:   return T.p2[0];
-      case V2Y:   return T.p2[1];
-      case V2Z:   return T.p2[2];
-      case V3X:   return T.p3[0];
-      case V3Y:   return T.p3[1];
-      case V3Z:   return T.p3[2];
-      case XC:    return static_cast<KK_POS_FLOAT>(THIRD)*(T.p1[0]+T.p2[0]+T.p3[0]);
-      case YC:    return static_cast<KK_POS_FLOAT>(THIRD)*(T.p1[1]+T.p2[1]+T.p3[1]);
-      case ZC:    return static_cast<KK_POS_FLOAT>(THIRD)*(T.p1[2]+T.p2[2]+T.p3[2]);
+      case ID:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_FLOAT>(T.id));
+      case V1X:   return static_cast<KK_ACC_FLOAT>(T.p1[0]);
+      case V1Y:   return static_cast<KK_ACC_FLOAT>(T.p1[1]);
+      case V1Z:   return static_cast<KK_ACC_FLOAT>(T.p1[2]);
+      case V2X:   return static_cast<KK_ACC_FLOAT>(T.p2[0]);
+      case V2Y:   return static_cast<KK_ACC_FLOAT>(T.p2[1]);
+      case V2Z:   return static_cast<KK_ACC_FLOAT>(T.p2[2]);
+      case V3X:   return static_cast<KK_ACC_FLOAT>(T.p3[0]);
+      case V3Y:   return static_cast<KK_ACC_FLOAT>(T.p3[1]);
+      case V3Z:   return static_cast<KK_ACC_FLOAT>(T.p3[2]);
+      case XC:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_POS_FLOAT>(THIRD)*(T.p1[0]+T.p2[0]+T.p3[0]));
+      case YC:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_POS_FLOAT>(THIRD)*(T.p1[1]+T.p2[1]+T.p3[1]));
+      case ZC:    return static_cast<KK_ACC_FLOAT>(static_cast<KK_POS_FLOAT>(THIRD)*(T.p1[2]+T.p2[2]+T.p3[2]));
       case AREA:  { KK_POS_FLOAT p12[3]; KK_POS_FLOAT p13[3]; KK_ACC_FLOAT cross[3];
                     MathExtraKokkos::sub3(T.p2,T.p1,p12);
                     MathExtraKokkos::sub3(T.p3,T.p1,p13);
                     MathExtraKokkos::cross3(p12,p13,cross);
                     return static_cast<KK_ACC_FLOAT>(0.5)*MathExtraKokkos::len3(cross); }
-      case NORMX: return T.norm[0];
-      case NORMY: return T.norm[1];
-      case NORMZ: return T.norm[2];
+      case NORMX: return static_cast<KK_ACC_FLOAT>(T.norm[0]);
+      case NORMY: return static_cast<KK_ACC_FLOAT>(T.norm[1]);
+      case NORMZ: return static_cast<KK_ACC_FLOAT>(T.norm[2]);
       }
     }
     return 0.0;
