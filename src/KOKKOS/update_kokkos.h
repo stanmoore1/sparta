@@ -406,8 +406,8 @@ class UpdateKokkos : public Update {
     x[1] = Kokkos::sqrt(ynew*ynew + znew*znew);
     x[2] = 0.0;
     if (x[1] > static_cast<KK_POS_FLOAT>(0.0)) {
-      KK_FLOAT rn = ynew / x[1];
-      KK_FLOAT wn = znew / x[1];
+      KK_FLOAT rn = static_cast<KK_FLOAT>(ynew / x[1]);
+      KK_FLOAT wn = static_cast<KK_FLOAT>(znew / x[1]);
       KK_FLOAT vy = v[1];
       KK_FLOAT vz = v[2];
       v[1] = vy*rn + vz*wn;
@@ -447,8 +447,8 @@ class UpdateKokkos : public Update {
   void field2d(KK_POS_FLOAT dt, KK_POS_FLOAT *x, KK_FLOAT *v) const {
     const KK_POS_FLOAT dtsq = static_cast<KK_POS_FLOAT>(0.5)*dt*dt;
     const KK_FLOAT dtv = static_cast<KK_FLOAT>(dt);
-    x[0] += dtsq*kk_field[0];
-    x[1] += dtsq*kk_field[1];
+    x[0] += dtsq*static_cast<KK_POS_FLOAT>(kk_field[0]);
+    x[1] += dtsq*static_cast<KK_POS_FLOAT>(kk_field[1]);
     v[0] += dtv*kk_field[0];
     v[1] += dtv*kk_field[1];
   };
@@ -457,9 +457,9 @@ class UpdateKokkos : public Update {
   void field3d(KK_POS_FLOAT dt, KK_POS_FLOAT *x, KK_FLOAT *v) const {
     const KK_POS_FLOAT dtsq = static_cast<KK_POS_FLOAT>(0.5)*dt*dt;
     const KK_FLOAT dtv = static_cast<KK_FLOAT>(dt);
-    x[0] += dtsq*kk_field[0];
-    x[1] += dtsq*kk_field[1];
-    x[2] += dtsq*kk_field[2];
+    x[0] += dtsq*static_cast<KK_POS_FLOAT>(kk_field[0]);
+    x[1] += dtsq*static_cast<KK_POS_FLOAT>(kk_field[1]);
+    x[2] += dtsq*static_cast<KK_POS_FLOAT>(kk_field[2]);
     v[0] += dtv*kk_field[0];
     v[1] += dtv*kk_field[1];
     v[2] += dtv*kk_field[2];
@@ -475,22 +475,23 @@ class UpdateKokkos : public Update {
   void field_per_particle(int i, int icell, KK_POS_FLOAT dt, KK_POS_FLOAT *x, KK_FLOAT *v) const
   {
     const KK_POS_FLOAT dtsq = static_cast<KK_POS_FLOAT>(0.5)*dt*dt;
+    const KK_FLOAT dtv = static_cast<KK_FLOAT>(dt);
     auto &d_array = d_fieldfix_array_particle;
 
     int icol = 0;
     if (field_active[0]) {
-      x[0] += dtsq*d_array(i,icol);
-      v[0] += dt*d_array(i,icol);
+      x[0] += dtsq*static_cast<KK_POS_FLOAT>(d_array(i,icol));
+      v[0] += dtv*static_cast<KK_FLOAT>(d_array(i,icol));
       icol++;
     }
     if (field_active[1]) {
-      x[1] += dtsq*d_array(i,icol);
-      v[1] += dt*d_array(i,icol);
+      x[1] += dtsq*static_cast<KK_POS_FLOAT>(d_array(i,icol));
+      v[1] += dtv*static_cast<KK_FLOAT>(d_array(i,icol));
       icol++;
     }
     if (field_active[2]) {
-      x[2] += dtsq*d_array(i,icol);
-      v[2] += dt*d_array(i,icol);
+      x[2] += dtsq*static_cast<KK_POS_FLOAT>(d_array(i,icol));
+      v[2] += dtv*static_cast<KK_FLOAT>(d_array(i,icol));
       icol++;
     }
   };
@@ -505,22 +506,23 @@ class UpdateKokkos : public Update {
   void field_per_grid(int i, int icell, KK_POS_FLOAT dt, KK_POS_FLOAT *x, KK_FLOAT *v) const
   {
     const KK_POS_FLOAT dtsq = static_cast<KK_POS_FLOAT>(0.5)*dt*dt;
+    const KK_FLOAT dtv = static_cast<KK_FLOAT>(dt);
     auto &d_array = d_fieldfix_array_grid;
 
     int icol = 0;
     if (field_active[0]) {
-      x[0] += dtsq*d_array(icell,icol);
-      v[0] += dt*d_array(icell,icol);
+      x[0] += dtsq*static_cast<KK_POS_FLOAT>(d_array(icell,icol));
+      v[0] += dtv*static_cast<KK_FLOAT>(d_array(icell,icol));
       icol++;
     }
     if (field_active[1]) {
-      x[1] += dtsq*d_array(icell,icol);
-      v[1] += dt*d_array(icell,icol);
+      x[1] += dtsq*static_cast<KK_POS_FLOAT>(d_array(icell,icol));
+      v[1] += dtv*static_cast<KK_FLOAT>(d_array(icell,icol));
       icol++;
     }
     if (field_active[2]) {
-      x[2] += dtsq*d_array(icell,icol);
-      v[2] += dt*d_array(icell,icol);
+      x[2] += dtsq*static_cast<KK_POS_FLOAT>(d_array(icell,icol));
+      v[2] += dtv*static_cast<KK_FLOAT>(d_array(icell,icol));
       icol++;
     }
   };
