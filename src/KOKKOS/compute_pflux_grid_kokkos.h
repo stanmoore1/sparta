@@ -24,6 +24,7 @@ ComputeStyle(pflux/grid/kk,ComputePFluxGridKokkos)
 #include "compute_pflux_grid.h"
 #include "kokkos_base.h"
 #include "kokkos_type.h"
+#include "cell_plist_kokkos.h"
 
 namespace SPARTA_NS {
 
@@ -40,9 +41,9 @@ class ComputePFluxGridKokkos : public ComputePFluxGrid, public KokkosBase {
   ~ComputePFluxGridKokkos();
   void compute_per_grid();
   void compute_per_grid_kokkos();
-  int query_tally_grid_kokkos(DAT::t_kkacc_2d_lr &);
-  void post_process_grid_kokkos(int, int, DAT::t_kkacc_2d_lr, int *,
-                                  DAT::t_kkacc_1d_strided);
+  int query_tally_grid_kokkos(DAT::t_kkacc_2d_lr_big &);
+  void post_process_grid_kokkos(int, int, DAT::t_kkacc_2d_lr_big, int *,
+                                  DAT::t_kkacc_1d_strided_big);
   void reallocate();
 
   template<int NEED_ATOMICS>
@@ -62,14 +63,14 @@ class ComputePFluxGridKokkos : public ComputePFluxGrid, public KokkosBase {
   DAT::ttransform_kkacc_1d k_vector_grid;
 
  private:
-  DAT::ttransform_kkacc_2d_lr k_tally;
-  DAT::t_kkacc_2d_lr d_tally;
+  DAT::ttransform_kkacc_2d_lr_big k_tally;
+  DAT::t_kkacc_2d_lr_big d_tally;
   int need_dup;
-  Kokkos::Experimental::ScatterView<KK_ACC_FLOAT**, typename DAT::t_kkacc_2d_lr::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterDuplicated> dup_tally;
-  Kokkos::Experimental::ScatterView<KK_ACC_FLOAT**, typename DAT::t_kkacc_2d_lr::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterNonDuplicated> ndup_tally;
+  Kokkos::Experimental::ScatterView<KK_ACC_FLOAT**, typename DAT::t_kkacc_2d_lr_big::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterDuplicated> dup_tally;
+  Kokkos::Experimental::ScatterView<KK_ACC_FLOAT**, typename DAT::t_kkacc_2d_lr_big::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterNonDuplicated> ndup_tally;
 
-  DAT::t_kkacc_2d_lr d_etally;
-  DAT::t_kkacc_1d_strided d_vec;
+  DAT::t_kkacc_2d_lr_big d_etally;
+  DAT::t_kkacc_1d_strided_big d_vec;
 
   t_cinfo_1d d_cinfo;
   t_particle_1d d_particles;
@@ -77,7 +78,7 @@ class ComputePFluxGridKokkos : public ComputePFluxGrid, public KokkosBase {
   DAT::t_int_2d d_s2g;
 
   DAT::t_int_1d d_cellcount;
-  DAT::t_int_2d d_plist;
+  CellPList d_plist;
 
   DAT::tdual_int_1d k_unique;
   DAT::t_int_1d d_unique;

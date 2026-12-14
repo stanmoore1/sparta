@@ -43,7 +43,7 @@ namespace SPARTA_NS {
     void operator()(TagComputeLambdaGrid_ComputePerGrid, const int&) const;
 
     DAT::ttransform_kkacc_1d k_vector_grid;
-    DAT::ttransform_kkacc_2d_lr k_array_grid;
+    DAT::ttransform_kkacc_2d_lr_big k_array_grid;
 
   private:
     int nspecies;
@@ -53,8 +53,8 @@ namespace SPARTA_NS {
     CollideVSSKokkos::t_params_2d_const d_params_const;
 
     DAT::t_kkacc_1d d_temp,d_lambda_grid;
-    DAT::t_kkacc_2d d_array_grid1,d_lambdainv,d_tauinv;
-    DAT::t_kkacc_2d_lr d_nrho;
+    DAT::t_kkacc_2d_big d_array_grid1,d_lambdainv,d_tauinv;
+    DAT::t_kkacc_2d_lr_big d_nrho;
 
     DAT::t_kkacc_2d d_diam,d_tref,d_omega;
 

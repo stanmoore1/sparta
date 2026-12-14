@@ -70,7 +70,7 @@ class ComputeReduceKokkos : public ComputeReduce, public KokkosBase {
   void build_include(int);
   template<class ViewType> void gather_float(ViewType);
   void gather_int_vec(DAT::t_int_1d);
-  void gather_int_array(DAT::t_int_2d_lr, int);
+  void gather_int_array(DAT::t_int_2d_lr_big, int);
   double reduce_values();
   bigint count_included_kokkos();
   void grow_scratch(int);

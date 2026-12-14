@@ -482,10 +482,10 @@ void FixEmitSurfKokkos::perform_task()
   }
 
   if (d_x.extent(0) < ncands || d_x.extent(1) < dimension)
-    d_x = DAT::t_kkpos_2d("x", ncands, dimension);
+    d_x = DAT::t_kkpos_2d_big("x", ncands, dimension);
 
   if (d_v.extent(0) < ncands)
-    d_v = DAT::t_kkfloat_2d("v", ncands, 3);
+    d_v = DAT::t_kkfloat_2d_big("v", ncands, 3);
 
   if (d_task.extent(0) < ncands) {
     d_erot     = DAT::t_kkfloat_1d("erot", ncands);

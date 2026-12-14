@@ -156,6 +156,170 @@ typedef Kokkos::HostSpace::execution_space SPAHostType;
 
 typedef SPADeviceType DeviceType;
 
+// view types that index with 64-bit integers, under SPARTA_BIGBIG
+//
+// Kokkos::View computes the offset of an element in the common type of the
+//   index arguments, so view(i,j) with two int indices does the arithmetic
+//   in 32-bit integers and wraps around once a view holds more than 2^31
+//   elements.  The legacy View implementation, removed in Kokkos 5.3, used
+//   64-bit offsets.  The shortcut is only taken for the padded layouts that
+//   Kokkos::LayoutLeft and Kokkos::LayoutRight map to (and for LayoutStride).
+//   Requesting the unpadded layouts and an explicit 64-bit index type instead,
+//   which needs the mdspan-style View template arguments, makes Kokkos convert
+//   the indices to that type before computing the offset.
+// use the KKBig* types for views that can grow beyond 2^31 elements on one
+//   rank, i.e. per-cell x something or per-particle x something, assuming up
+//   to 2^31 particles per rank (particle->nlocal is an int) and fewer cells;
+//   keep the regular types for small tables
+// 64-bit indexing is slower, so only SPARTA_BIGBIG builds, which are meant
+//   for the largest problems, get it.  Otherwise the KKBig* types are the
+//   regular Kokkos views with the same data, and nothing changes.
+// under SPARTA_BIGBIG a 64-bit view converts implicitly to a regular one,
+//   which then indexes with 32-bit arithmetic again: declare every copy
+//   (member, functor field, function argument) with the KKBig* type too
+
+#ifdef SPARTA_BIGBIG
+
+template<class ArrayLayout> struct KKUnpaddedLayout;
+
+template<> struct KKUnpaddedLayout<Kokkos::LayoutLeft> {
+  typedef Kokkos::layout_left type;
+};
+
+template<> struct KKUnpaddedLayout<Kokkos::LayoutRight> {
+  typedef Kokkos::layout_right type;
+};
+
+template<class ValueType, int Rank, class ArrayLayout, class MemorySpace,
+         class MemoryTraits = Kokkos::MemoryTraits<>>
+using KKBigView =
+  Kokkos::View<ValueType,
+               Kokkos::dextents<int64_t,Rank>,
+               typename KKUnpaddedLayout<ArrayLayout>::type,
+               Kokkos::Experimental::Accessor<ValueType,MemorySpace,MemoryTraits>>;
+
+// extents with NDynamic leading dimensions set at run time and a trailing
+//   dimension of Last fixed at compile time, for KKBigViewFixedLast
+
+template<class IndexType, int NDynamic, std::size_t Last, std::size_t... Dynamic>
+struct KKBigExtents :
+  KKBigExtents<IndexType,NDynamic-1,Last,Kokkos::dynamic_extent,Dynamic...> {};
+
+template<class IndexType, std::size_t Last, std::size_t... Dynamic>
+struct KKBigExtents<IndexType,0,Last,Dynamic...> {
+  typedef Kokkos::extents<IndexType,Dynamic...,Last> type;
+};
+
+// the same as KKBigView for a view whose last dimension is fixed at compile
+//   time: Kokkos::View<double*[3],...> becomes KKBigViewFixedLast<double,1,3,...>
+
+template<class ValueType, int Rank, std::size_t Last, class ArrayLayout,
+         class MemorySpace, class MemoryTraits = Kokkos::MemoryTraits<>>
+using KKBigViewFixedLast =
+  Kokkos::View<ValueType,
+               typename KKBigExtents<int64_t,Rank,Last>::type,
+               typename KKUnpaddedLayout<ArrayLayout>::type,
+               Kokkos::Experimental::Accessor<ValueType,MemorySpace,MemoryTraits>>;
+
+// a strided view, e.g. a column of a KKBigView
+
+template<class ValueType, int Rank, class MemorySpace,
+         class MemoryTraits = Kokkos::MemoryTraits<>>
+using KKBigViewStrided =
+  Kokkos::View<ValueType,
+               Kokkos::dextents<int64_t,Rank>,
+               Kokkos::layout_stride,
+               Kokkos::Experimental::Accessor<ValueType,MemorySpace,MemoryTraits>>;
+
+// a dual view whose device and host views both index with 64-bit arithmetic
+// only use its t_dev, t_host, t_dev_const and t_host_const: in Kokkos 5.3
+//   the _um and _randomread typedefs of a DualView drop the index type, so
+//   SPARTA_BIGVIEW_TYPES spells those with KKBigView
+
+template<class ValueType, int Rank, class ArrayLayout, class Device>
+using KKBigDualView =
+  Kokkos::DualView<ValueType,
+                   Kokkos::dextents<int64_t,Rank>,
+                   typename KKUnpaddedLayout<ArrayLayout>::type,
+                   Kokkos::Experimental::Accessor<ValueType,
+                     typename Device::memory_space,Kokkos::MemoryTraits<>>>;
+
+// the view names of a dual view tdual_SUFFIX made with KKBigDualView, in the
+//   memory space of its t_dev (VIEW = t_dev) or t_host (VIEW = t_host)
+
+#define SPARTA_BIGVIEW_TYPES(TYPE, RANK, LAYOUT, VIEW, SUFFIX) \
+typedef typename tdual_##SUFFIX::VIEW t_##SUFFIX; \
+typedef typename tdual_##SUFFIX::VIEW##_const t_##SUFFIX##_const; \
+typedef KKBigView<TYPE, RANK, LAYOUT, typename tdual_##SUFFIX::VIEW::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_##SUFFIX##_um; \
+typedef KKBigView<const TYPE, RANK, LAYOUT, typename tdual_##SUFFIX::VIEW::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_##SUFFIX##_const_um; \
+typedef KKBigView<const TYPE, RANK, LAYOUT, typename tdual_##SUFFIX::VIEW::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::RandomAccess>> t_##SUFFIX##_randomread;
+
+#else
+
+// the regular views: TYPE with RANK stars, e.g. double**
+
+template<class ValueType, int Rank>
+struct KKDataType {
+  typedef typename KKDataType<ValueType,Rank-1>::type *type;
+};
+
+template<class ValueType>
+struct KKDataType<ValueType,0> {
+  typedef ValueType type;
+};
+
+template<class ValueType, int Rank, class ArrayLayout, class MemorySpace,
+         class MemoryTraits = Kokkos::MemoryTraits<>>
+using KKBigView =
+  Kokkos::View<typename KKDataType<ValueType,Rank>::type,
+               ArrayLayout,MemorySpace,MemoryTraits>;
+
+template<class ValueType, int Rank, std::size_t Last, class ArrayLayout,
+         class MemorySpace, class MemoryTraits = Kokkos::MemoryTraits<>>
+using KKBigViewFixedLast =
+  Kokkos::View<typename KKDataType<ValueType,Rank>::type[Last],
+               ArrayLayout,MemorySpace,MemoryTraits>;
+
+template<class ValueType, int Rank, class MemorySpace,
+         class MemoryTraits = Kokkos::MemoryTraits<>>
+using KKBigViewStrided =
+  Kokkos::View<typename KKDataType<ValueType,Rank>::type,
+               Kokkos::LayoutStride,MemorySpace,MemoryTraits>;
+
+template<class ValueType, int Rank, class ArrayLayout, class Device>
+using KKBigDualView =
+  Kokkos::DualView<typename KKDataType<ValueType,Rank>::type,ArrayLayout,Device>;
+
+#define SPARTA_BIGVIEW_TYPES(TYPE, RANK, LAYOUT, VIEW, SUFFIX) \
+typedef typename tdual_##SUFFIX::VIEW t_##SUFFIX; \
+typedef typename tdual_##SUFFIX::VIEW##_const t_##SUFFIX##_const; \
+typedef typename tdual_##SUFFIX::VIEW##_um t_##SUFFIX##_um; \
+typedef typename tdual_##SUFFIX::VIEW##_const_um t_##SUFFIX##_const_um; \
+typedef typename tdual_##SUFFIX::VIEW##_const_randomread t_##SUFFIX##_randomread;
+
+#endif
+
+// TEMPORARY WORKAROUND (KK_SCATTER_INDEX): Kokkos::Experimental::ScatterView
+//   does not accept views with an explicit index type.  Until it does, the
+//   64-bit views behind ScatterViews are wrapped in a regular ScatterView,
+//   and every access to one is indexed with a first index of this type,
+//   which makes Kokkos compute the offset in 64-bit arithmetic (the common
+//   type of the indices).  Revert by grepping for KK_SCATTER_INDEX once
+//   ScatterView supports an explicit index type.
+// the duplicated ScatterView (host backends) holds nthreads x the view, so it
+//   can exceed 2^31 elements in any build; the bundled Kokkos indexes it with
+//   64-bit offsets (KOKKOS_IMPL_SCATTER_VIEW_DUPLICATED_INT64_OFFSETS), while
+//   with another Kokkos only SPARTA_BIGBIG builds get them, from this type
+
+#ifdef SPARTA_BIGBIG
+typedef int64_t kk_scatter_index;
+#else
+typedef int kk_scatter_index;
+#endif
+
 // set ExecutionSpace stuct with variable "space"
 
 template<class Device>
@@ -228,6 +392,18 @@ int rand_index(RNG &rng, int n)
   return (i < n) ? i : n-1;
 }
 
+// pinned host views for staging MPI buffers when not GPU-aware
+// pinned so host <--> device copies run at full speed and need no extra
+//   staging copy; allocation is expensive, so only grow these, never shrink
+// SharedHostPinnedSpace is plain HostSpace on host-only builds
+
+#ifdef KOKKOS_HAS_SHARED_HOST_PINNED_SPACE
+typedef Kokkos::SharedHostPinnedSpace SPAPinnedHostSpace;
+#else
+typedef Kokkos::HostSpace SPAPinnedHostSpace;
+#endif
+typedef Kokkos::View<char*, SPAPinnedHostSpace> t_char_1d_pinned;
+typedef Kokkos::View<int*, SPAPinnedHostSpace> t_int_1d_pinned;
 }
 
 // Determine memory traits for atomic arrays
@@ -601,21 +777,55 @@ void copy_host_array_to_view(ViewType &d_view, const double *array, const int n,
   deep_copy_convert(Kokkos::subview(d_view,Kokkos::make_pair(0,n)),h_array);
 }
 
-template<class KKType, class LegacyType, class KKLayout, class KKSpace = DeviceType>
-class TransformView {
- public:
-  static constexpr bool NEED_TRANSFORM = !std::is_same_v<KKType,LegacyType>;
+// host (legacy) view types of a TransformViewT: the Kokkos host mirror's
+//   own types when no transform is needed, else views of the LayoutRight
+//   legacy view; a specialization, so that only the one in use is formed
+//   (the legacy view of a 64-bit indexed KKBigView has no data_type)
 
-  typedef Kokkos::DualView<KKType, KKLayout, KKSpace> kk_view;
+template<bool NEED_TRANSFORM, class KKDualView, class LegacyView>
+struct TransformViewHostTypes {
+  typedef typename KKDualView::t_host legacy_view;
+  typedef typename KKDualView::t_host_const t_host_const;
+  typedef typename KKDualView::t_host_um t_host_um;
+  typedef typename KKDualView::t_host_const_um t_host_const_um;
+};
+
+template<class KKDualView, class LegacyView>
+struct TransformViewHostTypes<true,KKDualView,LegacyView> {
+  typedef LegacyView legacy_view;
+  typedef Kokkos::View<typename legacy_view::const_data_type,
+                       typename legacy_view::array_layout,
+                       typename legacy_view::memory_space> t_host_const;
+  typedef Kokkos::View<typename legacy_view::data_type,
+                       typename legacy_view::array_layout,
+                       typename legacy_view::memory_space,
+                       Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_host_um;
+  typedef Kokkos::View<typename legacy_view::const_data_type,
+                       typename legacy_view::array_layout,
+                       typename legacy_view::memory_space,
+                       Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_host_const_um;
+};
+
+// KKDualView = the Kokkos DualView (KK precision), LegacyView = the legacy
+//   host view (LayoutRight, legacy type) used when the value types differ;
+//   TransformView and TransformViewBig below name the usual combinations
+
+template<class KKDualView, class LegacyView>
+class TransformViewT {
+ public:
+  static constexpr bool NEED_TRANSFORM =
+    !std::is_same_v<typename KKDualView::t_host::non_const_value_type,
+                    typename LegacyView::non_const_value_type>;
+
+  typedef KKDualView kk_view;
   typedef typename kk_view::t_host::memory_space kk_host_memory_space;
 
   // legacy host view type: same as the Kokkos host mirror when no transform
   //   is needed, else a LayoutRight view of the legacy type in host memory,
   //   so that rows can be aliased by double** pointers
 
-  typedef std::conditional_t<NEED_TRANSFORM,
-    Kokkos::View<LegacyType, Kokkos::LayoutRight, kk_host_memory_space>,
-    typename kk_view::t_host> legacy_view;
+  typedef TransformViewHostTypes<NEED_TRANSFORM,KKDualView,LegacyView> host_types;
+  typedef typename host_types::legacy_view legacy_view;
 
   typedef typename legacy_view::value_type value_type;
   typedef typename legacy_view::array_layout array_layout;
@@ -629,17 +839,9 @@ class TransformView {
   typedef typename kk_view::t_host t_hostkk;
 
   typedef legacy_view t_host;
-  typedef Kokkos::View<typename legacy_view::const_data_type,
-                       typename legacy_view::array_layout,
-                       typename legacy_view::memory_space> t_host_const;
-  typedef Kokkos::View<typename legacy_view::data_type,
-                       typename legacy_view::array_layout,
-                       typename legacy_view::memory_space,
-                       Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_host_um;
-  typedef Kokkos::View<typename legacy_view::const_data_type,
-                       typename legacy_view::array_layout,
-                       typename legacy_view::memory_space,
-                       Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_host_const_um;
+  typedef typename host_types::t_host_const t_host_const;
+  typedef typename host_types::t_host_um t_host_um;
+  typedef typename host_types::t_host_const_um t_host_const_um;
   typedef t_host_const t_host_const_randomread;
 
   // true if device and Kokkos host views share memory
@@ -699,10 +901,10 @@ class TransformView {
   }
 
  public:
-  TransformView() = default;
+  TransformViewT() = default;
 
   template<class... Indices>
-  TransformView(const std::string &label, Indices... ns)
+  TransformViewT(const std::string &label, Indices... ns)
     : k_view(label, ns...) {
     if constexpr (NEED_TRANSFORM) h_view = legacy_view(label + "_legacy", ns...);
     else h_view = k_view.view_host();
@@ -710,13 +912,13 @@ class TransformView {
   }
 
   template<class... Indices>
-  TransformView(const char *label, Indices... ns)
-    : TransformView(std::string(label), ns...) {}
+  TransformViewT(const char *label, Indices... ns)
+    : TransformViewT(std::string(label), ns...) {}
 
   // the legacy view is initialized if the Kokkos views are
 
   template<class... P, class... Indices>
-  TransformView(const Kokkos::Impl::ViewCtorProp<P...> &prop, Indices... ns)
+  TransformViewT(const Kokkos::Impl::ViewCtorProp<P...> &prop, Indices... ns)
     : k_view(prop, ns...) {
     if constexpr (NEED_TRANSFORM) {
       const std::string label = k_view.view_device().label() + "_legacy";
@@ -876,19 +1078,45 @@ class TransformView {
   }
 };
 
+// a TransformView of KK type KKType (e.g. KK_FLOAT**) with legacy host type
+//   LegacyType (e.g. double**)
+
+template<class KKType, class LegacyType, class KKLayout, class KKSpace = DeviceType>
+using TransformView =
+  TransformViewT<Kokkos::DualView<KKType,KKLayout,KKSpace>,
+                 Kokkos::View<LegacyType,Kokkos::LayoutRight,
+                   typename Kokkos::DualView<KKType,KKLayout,KKSpace>::t_host::memory_space>>;
+
+// the same for a view that can grow beyond 2^31 elements (see KKBigView):
+//   KKValue (e.g. KK_FLOAT) with Rank dimensions, legacy host type double
+
+//   without SPARTA_BIGBIG this is exactly the regular TransformView
+
+#ifdef SPARTA_BIGBIG
+template<class KKValue, int Rank, class KKLayout, class Device = DeviceType>
+using TransformViewBig =
+  TransformViewT<KKBigDualView<KKValue,Rank,KKLayout,Device>,
+                 KKBigView<double,Rank,Kokkos::LayoutRight,
+                   typename KKBigDualView<KKValue,Rank,KKLayout,Device>::t_host::memory_space>>;
+#else
+template<class KKValue, int Rank, class KKLayout, class Device = DeviceType>
+using TransformViewBig =
+  TransformView<typename KKDataType<KKValue,Rank>::type,
+                typename KKDataType<double,Rank>::type,KKLayout,Device>;
+#endif
+
 }
 
 // Kokkos::resize() of a TransformView, as for a DualView
 
 namespace Kokkos {
-template<class KKType, class LegacyType, class KKLayout, class KKSpace, class... Indices>
-void resize(SPARTA_NS::TransformView<KKType,LegacyType,KKLayout,KKSpace> &v,
+template<class KKDualView, class LegacyView, class... Indices>
+void resize(SPARTA_NS::TransformViewT<KKDualView,LegacyView> &v,
             Indices... ns) { v.resize(ns...); }
 
-template<class... P, class KKType, class LegacyType, class KKLayout, class KKSpace,
-         class... Indices>
+template<class... P, class KKDualView, class LegacyView, class... Indices>
 void resize(const Impl::ViewCtorProp<P...> &prop,
-            SPARTA_NS::TransformView<KKType,LegacyType,KKLayout,KKSpace> &v,
+            SPARTA_NS::TransformViewT<KKDualView,LegacyView> &v,
             Indices... ns) { v.resize(prop,ns...); }
 }
 
@@ -911,6 +1139,12 @@ namespace SPARTA_NS {
     DualView<OnePartKK**, DeviceType::array_layout, DeviceType> tdual_particle_2d;
   typedef tdual_particle_2d::t_dev t_particle_2d;
   typedef tdual_particle_2d::t_host t_host_particle_2d;
+
+  // per-cell particle lists that can exceed 2^31 entries, see KKBigView
+  typedef KKBigDualView<OnePartKK, 2, DeviceType::array_layout, DeviceType>
+    tdual_particle_2d_big;
+  typedef tdual_particle_2d_big::t_dev t_particle_2d_big;
+  typedef tdual_particle_2d_big::t_host t_host_particle_2d_big;
 
   typedef TransformView<SpeciesKK*, Particle::Species*, DeviceType::array_layout>
     tdual_species_1d;
@@ -1003,6 +1237,32 @@ typedef ttransform_##SUFFIX::kk_view::t_host_const t_##SUFFIX##_const; \
 typedef ttransform_##SUFFIX::kk_view::t_host_um t_##SUFFIX##_um; \
 typedef ttransform_##SUFFIX::kk_view::t_host_const_um t_##SUFFIX##_const_um; \
 typedef ttransform_##SUFFIX::kk_view::t_host_const_randomread t_##SUFFIX##_randomread;
+
+// TransformViews that can grow beyond 2^31 elements (see KKBigView): the
+//   _um and _randomread view names are spelled with KKBigView, as in
+//   SPARTA_BIGVIEW_TYPES
+
+#define SPARTA_DEVICE_TRANSFORMVIEW_BIG(KKTYPE, RANK, LAYOUT, SUFFIX) \
+typedef SPARTA_NS::TransformViewBig<KKTYPE, RANK, LAYOUT> ttransform_##SUFFIX; \
+typedef ttransform_##SUFFIX::t_dev t_##SUFFIX; \
+typedef ttransform_##SUFFIX::t_dev_const t_##SUFFIX##_const; \
+typedef KKBigView<KKTYPE, RANK, LAYOUT, ttransform_##SUFFIX::t_dev::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_##SUFFIX##_um; \
+typedef KKBigView<const KKTYPE, RANK, LAYOUT, ttransform_##SUFFIX::t_dev::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_##SUFFIX##_const_um; \
+typedef KKBigView<const KKTYPE, RANK, LAYOUT, ttransform_##SUFFIX::t_dev::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::RandomAccess>> t_##SUFFIX##_randomread;
+
+#define SPARTA_HOST_TRANSFORMVIEW_BIG(KKTYPE, RANK, LAYOUT, SUFFIX) \
+typedef SPARTA_NS::TransformViewBig<KKTYPE, RANK, LAYOUT> ttransform_##SUFFIX; \
+typedef ttransform_##SUFFIX::kk_view::t_host t_##SUFFIX; \
+typedef ttransform_##SUFFIX::kk_view::t_host_const t_##SUFFIX##_const; \
+typedef KKBigView<KKTYPE, RANK, LAYOUT, ttransform_##SUFFIX::kk_view::t_host::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_##SUFFIX##_um; \
+typedef KKBigView<const KKTYPE, RANK, LAYOUT, ttransform_##SUFFIX::kk_view::t_host::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_##SUFFIX##_const_um; \
+typedef KKBigView<const KKTYPE, RANK, LAYOUT, ttransform_##SUFFIX::kk_view::t_host::memory_space, \
+  Kokkos::MemoryTraits<Kokkos::RandomAccess>> t_##SUFFIX##_randomread;
 
 template <class DeviceType>
 struct ArrayTypes;
@@ -1127,6 +1387,42 @@ SPARTA_DEVICE_DUALVIEW(double*, DeviceType::array_layout, double_1d)
 SPARTA_DEVICE_DUALVIEW(double**, DeviceType::array_layout, double_2d)
 SPARTA_DEVICE_DUALVIEW(double**, Kokkos::LayoutRight, double_2d_lr)
 SPARTA_DEVICE_DUALVIEW(double***, DeviceType::array_layout, double_3d)
+
+// views that can grow beyond 2^31 elements, see KKBigView
+
+typedef KKBigDualView<int, 2, DeviceType::array_layout, DeviceType> tdual_int_2d_big;
+SPARTA_BIGVIEW_TYPES(int, 2, DeviceType::array_layout, t_dev, int_2d_big)
+
+typedef KKBigDualView<int, 2, Kokkos::LayoutRight, DeviceType> tdual_int_2d_lr_big;
+SPARTA_BIGVIEW_TYPES(int, 2, Kokkos::LayoutRight, t_dev, int_2d_lr_big)
+
+typedef KKBigDualView<int, 3, DeviceType::array_layout, DeviceType> tdual_int_3d_big;
+SPARTA_BIGVIEW_TYPES(int, 3, DeviceType::array_layout, t_dev, int_3d_big)
+
+SPARTA_DEVICE_TRANSFORMVIEW_BIG(KK_FLOAT, 2, DeviceType::array_layout, kkfloat_2d_big)
+SPARTA_DEVICE_TRANSFORMVIEW_BIG(KK_FLOAT, 2, Kokkos::LayoutRight, kkfloat_2d_lr_big)
+SPARTA_DEVICE_TRANSFORMVIEW_BIG(KK_FLOAT, 3, DeviceType::array_layout, kkfloat_3d_big)
+SPARTA_DEVICE_TRANSFORMVIEW_BIG(KK_POS_FLOAT, 2, DeviceType::array_layout, kkpos_2d_big)
+SPARTA_DEVICE_TRANSFORMVIEW_BIG(KK_ACC_FLOAT, 2, DeviceType::array_layout, kkacc_2d_big)
+SPARTA_DEVICE_TRANSFORMVIEW_BIG(KK_ACC_FLOAT, 2, Kokkos::LayoutRight, kkacc_2d_lr_big)
+SPARTA_DEVICE_TRANSFORMVIEW_BIG(KK_ACC_FLOAT, 3, DeviceType::array_layout, kkacc_3d_big)
+
+// a column of a 2d view above
+#ifdef SPARTA_BIGBIG
+typedef KKBigViewStrided<KK_FLOAT, 1, ttransform_kkfloat_2d_lr_big::t_dev::memory_space>
+  t_kkfloat_1d_strided_big;
+typedef KKBigViewStrided<KK_FLOAT, 1, ttransform_kkfloat_2d_lr_big::t_dev::memory_space,
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_kkfloat_1d_strided_big_um;
+typedef KKBigViewStrided<KK_ACC_FLOAT, 1, ttransform_kkacc_2d_lr_big::t_dev::memory_space>
+  t_kkacc_1d_strided_big;
+typedef KKBigViewStrided<KK_ACC_FLOAT, 1, ttransform_kkacc_2d_lr_big::t_dev::memory_space,
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_kkacc_1d_strided_big_um;
+#else
+typedef t_kkfloat_1d_strided t_kkfloat_1d_strided_big;
+typedef t_kkfloat_1d_strided_um t_kkfloat_1d_strided_big_um;
+typedef t_kkacc_1d_strided t_kkacc_1d_strided_big;
+typedef t_kkacc_1d_strided_um t_kkacc_1d_strided_big_um;
+#endif
 };
 
 #ifdef SPARTA_KOKKOS_GPU
@@ -1238,6 +1534,42 @@ SPARTA_HOST_DUALVIEW(double*, DeviceType::array_layout, double_1d)
 SPARTA_HOST_DUALVIEW(double**, DeviceType::array_layout, double_2d)
 SPARTA_HOST_DUALVIEW(double**, Kokkos::LayoutRight, double_2d_lr)
 SPARTA_HOST_DUALVIEW(double***, DeviceType::array_layout, double_3d)
+
+// views that can grow beyond 2^31 elements, see KKBigView
+
+typedef KKBigDualView<int, 2, DeviceType::array_layout, DeviceType> tdual_int_2d_big;
+SPARTA_BIGVIEW_TYPES(int, 2, DeviceType::array_layout, t_host, int_2d_big)
+
+typedef KKBigDualView<int, 2, Kokkos::LayoutRight, DeviceType> tdual_int_2d_lr_big;
+SPARTA_BIGVIEW_TYPES(int, 2, Kokkos::LayoutRight, t_host, int_2d_lr_big)
+
+typedef KKBigDualView<int, 3, DeviceType::array_layout, DeviceType> tdual_int_3d_big;
+SPARTA_BIGVIEW_TYPES(int, 3, DeviceType::array_layout, t_host, int_3d_big)
+
+SPARTA_HOST_TRANSFORMVIEW_BIG(KK_FLOAT, 2, DeviceType::array_layout, kkfloat_2d_big)
+SPARTA_HOST_TRANSFORMVIEW_BIG(KK_FLOAT, 2, Kokkos::LayoutRight, kkfloat_2d_lr_big)
+SPARTA_HOST_TRANSFORMVIEW_BIG(KK_FLOAT, 3, DeviceType::array_layout, kkfloat_3d_big)
+SPARTA_HOST_TRANSFORMVIEW_BIG(KK_POS_FLOAT, 2, DeviceType::array_layout, kkpos_2d_big)
+SPARTA_HOST_TRANSFORMVIEW_BIG(KK_ACC_FLOAT, 2, DeviceType::array_layout, kkacc_2d_big)
+SPARTA_HOST_TRANSFORMVIEW_BIG(KK_ACC_FLOAT, 2, Kokkos::LayoutRight, kkacc_2d_lr_big)
+SPARTA_HOST_TRANSFORMVIEW_BIG(KK_ACC_FLOAT, 3, DeviceType::array_layout, kkacc_3d_big)
+
+// a column of a 2d view above
+#ifdef SPARTA_BIGBIG
+typedef KKBigViewStrided<KK_FLOAT, 1, ttransform_kkfloat_2d_lr_big::kk_view::t_host::memory_space>
+  t_kkfloat_1d_strided_big;
+typedef KKBigViewStrided<KK_FLOAT, 1, ttransform_kkfloat_2d_lr_big::kk_view::t_host::memory_space,
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_kkfloat_1d_strided_big_um;
+typedef KKBigViewStrided<KK_ACC_FLOAT, 1, ttransform_kkacc_2d_lr_big::kk_view::t_host::memory_space>
+  t_kkacc_1d_strided_big;
+typedef KKBigViewStrided<KK_ACC_FLOAT, 1, ttransform_kkacc_2d_lr_big::kk_view::t_host::memory_space,
+  Kokkos::MemoryTraits<Kokkos::Unmanaged>> t_kkacc_1d_strided_big_um;
+#else
+typedef t_kkfloat_1d_strided t_kkfloat_1d_strided_big;
+typedef t_kkfloat_1d_strided_um t_kkfloat_1d_strided_big_um;
+typedef t_kkacc_1d_strided t_kkacc_1d_strided_big;
+typedef t_kkacc_1d_strided_um t_kkacc_1d_strided_big_um;
+#endif
 };
 
 #endif
@@ -1272,11 +1604,13 @@ namespace SPARTA_NS {
   struct struct_tdual_float_1d
   { DAT::ttransform_kkfloat_1d k_view; };
 
+  // custom per-grid, per-particle and per-surf arrays, which can exceed
+  //   2^31 entries, see KKBigView
   struct struct_tdual_int_2d
-  { DAT::tdual_int_2d_lr k_view; };
+  { DAT::tdual_int_2d_lr_big k_view; };
 
   struct struct_tdual_float_2d
-  { DAT::ttransform_kkfloat_2d_lr k_view; };
+  { DAT::ttransform_kkfloat_2d_lr_big k_view; };
 
   typedef Kokkos::DualView<struct_tdual_int_1d*, DeviceType::array_layout, DeviceType> tdual_struct_tdual_int_1d_1d;
   typedef Kokkos::DualView<struct_tdual_float_1d*, DeviceType::array_layout, DeviceType> tdual_struct_tdual_float_1d_1d;
