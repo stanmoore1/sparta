@@ -249,9 +249,12 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     if (n == 0) return 0;
 
     double fnum = fnum_;  // KK_DOUBLE: precision_map.json keep_double_identifiers
-    bigint maxstick = Kokkos::ceil(max_cover*d_area[idx] / (fnum*d_weight[idx]));
-    KK_FLOAT factor = fnum * d_weight[idx] / d_area[idx];
-    KK_FLOAT ms_inv = factor / max_cover;
+    bigint maxstick = Kokkos::ceil(max_cover*static_cast<double>(d_area[idx]) /  // KK_DOUBLE: integer site count
+      (fnum*static_cast<double>(d_weight[idx])));  // KK_DOUBLE: integer site count
+    KK_FLOAT factor = static_cast<KK_FLOAT>(fnum * static_cast<double>(d_weight[idx]) /  // KK_DOUBLE: fnum is double
+      static_cast<double>(d_area[idx]));  // KK_DOUBLE: fnum is double
+    KK_FLOAT ms_inv = factor / static_cast<KK_FLOAT>(max_cover);
+    const KK_FLOAT twall_kk = static_cast<KK_FLOAT>(twall);
 
     // claim the scratch row before the RNG state is drawn, and release it
     //   after the RNG state is freed, so the two nest on every exit path
@@ -281,7 +284,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       case SRA_KK::DISSOCIATION:
       case SRA_KK::EXCHANGE:
       case SRA_KK::RECOMBINATION:
-        SRA_KK_PROB(i) = d_kreact(j);
+        SRA_KK_PROB(i) = static_cast<double>(d_kreact(j));  // KK_DOUBLE: d_prob is double
         break;
 
       case SRA_KK::AA:
@@ -298,15 +301,15 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
         surf_cover = MIN(d_total_state[idx] * ms_inv, static_cast<KK_FLOAT>(1.0));
         S_theta = 0.0;
         if (d_kisliuk_flag(j)) {
-          K_ads = d_kisliuk(j,0) * Kokkos::pow(twall,d_kisliuk(j,1)) *
-            Kokkos::exp(-d_kisliuk(j,2)/twall);
+          K_ads = d_kisliuk(j,0) * Kokkos::pow(twall_kk,d_kisliuk(j,1)) *
+            Kokkos::exp(-d_kisliuk(j,2)/twall_kk);
           if (surf_cover < 1)
             S_theta = Kokkos::pow((1 - surf_cover) /
                           (1 - surf_cover + K_ads*surf_cover),d_coeff(j,coeff_val));
         } else {
           S_theta = Kokkos::pow((1-surf_cover),d_coeff(j,coeff_val));
         }
-        SRA_KK_PROB(i) = d_kreact(j)*S_theta;
+        SRA_KK_PROB(i) = static_cast<double>(d_kreact(j)*S_theta);  // KK_DOUBLE: d_prob is double
         break;
 
       case SRA_KK::ER:
@@ -316,22 +319,27 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
             // empty-site count clamped at zero for the same reason the
             //   coverage is clamped at full above
 
-            SRA_KK_PROB(i) = 2.0 * d_kreact(j) *
-              MAX(maxstick - (bigint) d_total_state[idx],(bigint) 0) * ms_inv / Kokkos::fabs(dot);
+            SRA_KK_PROB(i) = static_cast<double>(2.0) * static_cast<double>(d_kreact(j)) *  // KK_DOUBLE: d_prob is double
+              MAX(maxstick - (bigint) d_total_state[idx],(bigint) 0) * static_cast<double>(ms_inv) /  // KK_DOUBLE: d_prob is double
+              static_cast<double>(Kokkos::fabs(dot));  // KK_DOUBLE: d_prob is double
           else
-            SRA_KK_PROB(i) = static_cast<KK_FLOAT>(2.0) * d_kreact(j) / Kokkos::fabs(dot);
+            SRA_KK_PROB(i) = static_cast<double>(static_cast<KK_FLOAT>(2.0) * d_kreact(j) /  // KK_DOUBLE: d_prob is double
+              Kokkos::fabs(dot));
           break;
         }
 
       case SRA_KK::CI:
-        SRA_KK_PROB(i) = d_kreact(j);
+        SRA_KK_PROB(i) = static_cast<double>(d_kreact(j));  // KK_DOUBLE: d_prob is double
         if (d_energy_flag(j)) {
           KK_FLOAT *v = ip->v;
-          KK_FLOAT dot = v[0]*norm[0]+v[1]*norm[1]+v[2]*norm[2];
+          KK_FLOAT dot = v[0]*static_cast<KK_FLOAT>(norm[0])+v[1]*static_cast<KK_FLOAT>(norm[1])+
+            v[2]*static_cast<KK_FLOAT>(norm[2]);
           KK_FLOAT vmag_sq = v[0]*v[0]+v[1]*v[1]+v[2]*v[2];
-          KK_FLOAT E_i = static_cast<KK_FLOAT>(0.5) * d_species[ip->ispecies].mass * vmag_sq;
+          KK_FLOAT E_i = static_cast<KK_FLOAT>(static_cast<double>(0.5) * d_species[ip->ispecies].mass *  // KK_DOUBLE: mass is double
+            static_cast<double>(vmag_sq));  // KK_DOUBLE: mass is double
           KK_FLOAT cos_theta = Kokkos::fabs(dot) / Kokkos::sqrt(vmag_sq);
-          SRA_KK_PROB(i) *= Kokkos::pow(E_i,d_energy(j,0)) * Kokkos::pow(cos_theta,d_energy(j,1));
+          SRA_KK_PROB(i) *= static_cast<double>(Kokkos::pow(E_i,d_energy(j,0)) *  // KK_DOUBLE: d_prob is double
+            Kokkos::pow(cos_theta,d_energy(j,1)));
         }
         break;
       }
@@ -339,16 +347,16 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       for (int k = 1; k < d_nreactant(j); k++) {
         if (d_rstate(j,k) == 's') {
           if (d_rpart(j,k) == 0)
-            SRA_KK_PROB(i) *= stoich_pow_kk(d_total_state[idx],d_rstoich(j,k)) *
-              Kokkos::pow(ms_inv,d_rstoich(j,k));
+            SRA_KK_PROB(i) *= static_cast<double>(stoich_pow_kk(d_total_state[idx],d_rstoich(j,k))) *  // KK_DOUBLE: d_prob is double
+              Kokkos::pow(static_cast<double>(ms_inv),d_rstoich(j,k));  // KK_DOUBLE: d_prob is double
           else
-            SRA_KK_PROB(i) *= stoich_pow_kk(d_species_state(idx,d_rad(j,k)),
-                                             d_rstoich(j,k)) *
-              Kokkos::pow(ms_inv,d_rstoich(j,k));
+            SRA_KK_PROB(i) *= static_cast<double>(stoich_pow_kk(d_species_state(idx,d_rad(j,k)),  // KK_DOUBLE: d_prob is double
+                                             d_rstoich(j,k))) *
+              Kokkos::pow(static_cast<double>(ms_inv),d_rstoich(j,k));  // KK_DOUBLE: d_prob is double
         }
       }
 
-      sum_prob += SRA_KK_PROB(i);
+      sum_prob = static_cast<KK_FLOAT>(static_cast<double>(sum_prob) + SRA_KK_PROB(i));  // KK_DOUBLE: d_prob is double
     }
 
     if (sum_prob > static_cast<KK_FLOAT>(1.0)) correction = static_cast<KK_FLOAT>(1.0)/sum_prob;
@@ -365,7 +373,8 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
     for (int i = 0; i < n; i++) {
       int j = d_list(ip->ispecies,i);
-      react_prob += SRA_KK_PROB(i) * correction;
+      react_prob = static_cast<KK_FLOAT>(static_cast<double>(react_prob) +  // KK_DOUBLE: cumulative probability
+        SRA_KK_PROB(i) * static_cast<double>(correction));  // KK_DOUBLE: cumulative probability
       if (react_prob <= random_prob) continue;
 
       // reaction j fires
@@ -611,13 +620,15 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   KK_FLOAT erot_kk(int isp, KK_FLOAT temp, rand_type &rg) const
   {
     KK_FLOAT eng,a,erm,b;
+    const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz_);
     if (rotstyle_ == SRA_KK::NONE) return 0.0;
     if (d_species[isp].rotdof < 2) return 0.0;
     if (rotstyle_ == SRA_KK::DISCRETE && d_species[isp].rotdof == 2) {
-      int irot = -Kokkos::log(drand_open(rg)) * temp / d_species[isp].rottemp[0];
-      eng = irot * boltz_ * d_species[isp].rottemp[0];
+      int irot = -Kokkos::log(drand_open(rg)) * static_cast<double>(temp) /  // KK_DOUBLE: truncated to an integer level
+        static_cast<double>(d_species[isp].rottemp[0]);  // KK_DOUBLE: truncated to an integer level
+      eng = irot * boltz_kk * d_species[isp].rottemp[0];
     } else if (rotstyle_ == SRA_KK::SMOOTH && d_species[isp].rotdof == 2) {
-      eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))) * boltz_ * temp;
+      eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))) * boltz_kk * temp;
     } else {
       a = static_cast<KK_FLOAT>(0.5)*d_species[isp].rotdof - static_cast<KK_FLOAT>(1.0);
       // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -629,7 +640,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
         b = Kokkos::pow(erm/a,a) * Kokkos::exp(a-erm);
         if (b > static_cast<KK_FLOAT>(rg.drand())) break;
       }
-      eng = erm * boltz_ * temp;
+      eng = erm * boltz_kk * temp;
     }
     return eng;
   }
@@ -638,14 +649,16 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   KK_FLOAT evib_kk(int isp, KK_FLOAT temp, rand_type &rg) const
   {
     KK_FLOAT eng,a,erm,b;
+    const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz_);
     if (vibstyle_ == SRA_KK::NONE || d_species[isp].vibdof < 2) return 0.0;
     eng = 0.0;
     if (vibstyle_ == SRA_KK::DISCRETE && d_species[isp].vibdof == 2) {
-      int ivib = -Kokkos::log(drand_open(rg)) * temp / d_species[isp].vibtemp[0];
-      eng = ivib * boltz_ * d_species[isp].vibtemp[0];
+      int ivib = -Kokkos::log(drand_open(rg)) * static_cast<double>(temp) /  // KK_DOUBLE: truncated to an integer level
+        static_cast<double>(d_species[isp].vibtemp[0]);  // KK_DOUBLE: truncated to an integer level
+      eng = ivib * boltz_kk * d_species[isp].vibtemp[0];
     } else if (vibstyle_ == SRA_KK::SMOOTH || d_species[isp].vibdof >= 2) {
       if (d_species[isp].vibdof == 2)
-        eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))) * boltz_ * temp;
+        eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))) * boltz_kk * temp;
       else if (d_species[isp].vibdof > 2) {
         a = static_cast<KK_FLOAT>(0.5)*d_species[isp].vibdof - static_cast<KK_FLOAT>(1.0);
         // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -657,7 +670,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
           b = Kokkos::pow(erm/a,a) * Kokkos::exp(a-erm);
           if (b > static_cast<KK_FLOAT>(rg.drand())) break;
         }
-        eng = erm * boltz_ * temp;
+        eng = erm * boltz_kk * temp;
       }
     }
     return eng;
@@ -674,12 +687,12 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
                          rand_type &rg) const
   {
     KK_FLOAT *v = p->v;
-    const KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
+    const KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
 
     KK_FLOAT tangent1[3],tangent2[3];
-    tangent1[0] = v[0] - dot*norm[0];
-    tangent1[1] = v[1] - dot*norm[1];
-    tangent1[2] = v[2] - dot*norm[2];
+    tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+    tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+    tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
 
     if (MathExtraKokkos::lensq3(tangent1) == static_cast<KK_FLOAT>(0.0)) {
       tangent2[0] = static_cast<KK_FLOAT>(rg.drand());
@@ -700,9 +713,9 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     const KK_FLOAT vtan1 = vmag * sqrt_f_phi * Kokkos::sin(theta);
     const KK_FLOAT vtan2 = vmag * sqrt_f_phi * Kokkos::cos(theta);
 
-    v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-    v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-    v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+    v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+    v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+    v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
   }
 
   /* ----------------------------------------------------------------------
@@ -725,15 +738,15 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   {
     const KK_FLOAT var_alpha_sq = var_alpha*var_alpha;
     const int ispecies = p->ispecies;
-    const KK_FLOAT mass = d_species[ispecies].mass;
+    const KK_FLOAT mass = static_cast<KK_FLOAT>(d_species[ispecies].mass);
 
     KK_FLOAT *v = p->v;
-    const KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
+    const KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
 
     KK_FLOAT tangent1[3],tangent2[3];
-    tangent1[0] = v[0] - dot*norm[0];
-    tangent1[1] = v[1] - dot*norm[1];
-    tangent1[2] = v[2] - dot*norm[2];
+    tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+    tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+    tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
 
     if (MathExtraKokkos::lensq3(tangent1) == static_cast<KK_FLOAT>(0.0)) {
       tangent2[0] = static_cast<KK_FLOAT>(rg.drand());
@@ -784,7 +797,8 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
     KK_FLOAT v_f_avg = 0.0;
     if (softsphere_flag) {
-      const KK_FLOAT mu = d_species[ispecies].molwt/eff_mass;
+      const KK_FLOAT mu =
+        static_cast<KK_FLOAT>(d_species[ispecies].molwt/static_cast<double>(eff_mass));  // KK_DOUBLE: molwt is double
       const KK_FLOAT cos_khi = Kokkos::cos(static_cast<KK_FLOAT>(MathConst::MY_PI) - theta_i - theta_f);
       const KK_FLOAT sin_khi_sq = 1 - cos_khi*cos_khi;
       const KK_FLOAT dE = 2*mu/((mu+1)*(mu+1)) *
@@ -813,9 +827,9 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     const KK_FLOAT vtan1 = v_f_mag * Kokkos::sin(theta_f) * Kokkos::cos(phi_f);
     const KK_FLOAT vtan2 = v_f_mag * Kokkos::sin(theta_f) * Kokkos::sin(phi_f);
 
-    v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-    v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-    v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+    v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+    v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+    v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
 
     if (intenergy_flag) {
       const KK_FLOAT E_f = static_cast<KK_FLOAT>(0.5) * mass * v_f_mag * v_f_mag;
@@ -829,20 +843,23 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
         p->evib = 0.0;
       } else {
         const KK_FLOAT *vibtemp = d_species[ispecies].vibtemp;
+        const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz_);
         const KK_FLOAT evib_val = p->evib + vib_frac*extra_energy;
         if (vibstyle_ == SRA_KK::SMOOTH) {
           p->evib = evib_val;
         } else if (vibdof == 2) {
-          const int ivib = evib_val / (boltz_*vibtemp[0]);
-          p->evib = ivib * boltz_ * vibtemp[0];
+          const int ivib = static_cast<double>(evib_val) /  // KK_DOUBLE: truncated to an integer level
+            (boltz_*static_cast<double>(vibtemp[0]));  // KK_DOUBLE: truncated to an integer level
+          p->evib = ivib * boltz_kk * vibtemp[0];
         } else {
           const int nvibmode = d_species[ispecies].nvibmode;
           KK_FLOAT tot_temp = 0.0, evib_sum = 0.0;
           for (int imode = 0; imode < nvibmode; imode++)
             tot_temp += vibtemp[imode];
           for (int imode = 0; imode < nvibmode; imode++) {
-            const int ivib = evib_val / (boltz_*tot_temp);
-            evib_sum += ivib * boltz_ * vibtemp[imode];
+            const int ivib = static_cast<double>(evib_val) /  // KK_DOUBLE: truncated to an integer level
+              (boltz_*static_cast<double>(tot_temp));  // KK_DOUBLE: truncated to an integer level
+            evib_sum += ivib * boltz_kk * vibtemp[imode];
           }
           p->evib = evib_sum;
         }
@@ -859,17 +876,18 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     } else {
       KK_FLOAT tangent1[3],tangent2[3];
       int isp = p->ispecies;
-      KK_FLOAT vrm = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0)*boltz_*twall / d_species[isp].mass);
+      KK_FLOAT vrm = static_cast<KK_FLOAT>(Kokkos::sqrt(static_cast<double>(2.0)*boltz_*  // KK_DOUBLE: mass is double
+        static_cast<double>(twall) / d_species[isp].mass));  // KK_DOUBLE: mass is double
       KK_FLOAT vperp = vrm * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))));
       KK_FLOAT theta = static_cast<KK_FLOAT>(MathConst::MY_2PI) * static_cast<KK_FLOAT>(rg.drand());
       KK_FLOAT vtangent = vrm * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))));
       KK_FLOAT vtan1 = vtangent * Kokkos::sin(theta);
       KK_FLOAT vtan2 = vtangent * Kokkos::cos(theta);
       KK_FLOAT *v = p->v;
-      KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
-      tangent1[0] = v[0] - dot*norm[0];
-      tangent1[1] = v[1] - dot*norm[1];
-      tangent1[2] = v[2] - dot*norm[2];
+      KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
+      tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+      tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+      tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
       if (MathExtraKokkos::lensq3(tangent1) == static_cast<KK_FLOAT>(0.0)) {
         tangent2[0] = static_cast<KK_FLOAT>(rg.drand());
         tangent2[1] = static_cast<KK_FLOAT>(rg.drand());
@@ -878,9 +896,9 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       }
       MathExtraKokkos::norm3(tangent1);
       MathExtraKokkos::cross3(norm,tangent1,tangent2);
-      v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-      v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-      v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+      v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+      v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+      v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
       p->erot = erot_kk(isp,twall,rg);
       p->evib = evib_kk(isp,twall,rg);
     }
@@ -891,15 +909,16 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
                    KK_FLOAT acc_n, KK_FLOAT acc_t, KK_FLOAT acc_rot, KK_FLOAT acc_vib,
                    int pflag, KK_FLOAT eccen, rand_type &rg) const
   {
+    const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz_);
     KK_FLOAT tangent1[3],tangent2[3];
     int ispecies = p->ispecies;
     KK_FLOAT *v = p->v;
-    KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
+    KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
     KK_FLOAT vrm,vperp,vtan1,vtan2;
 
-    tangent1[0] = v[0] - dot*norm[0];
-    tangent1[1] = v[1] - dot*norm[1];
-    tangent1[2] = v[2] - dot*norm[2];
+    tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+    tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+    tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
     if (MathExtraKokkos::lensq3(tangent1) == static_cast<KK_FLOAT>(0.0)) {
       tangent2[0] = static_cast<KK_FLOAT>(rg.drand());
       tangent2[1] = static_cast<KK_FLOAT>(rg.drand());
@@ -910,7 +929,8 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     MathExtraKokkos::cross3(norm,tangent1,tangent2);
     KK_FLOAT tan1 = MathExtraKokkos::dot3(v,tangent1);
 
-    vrm = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0)*boltz_ * twall / d_species[ispecies].mass);
+    vrm = static_cast<KK_FLOAT>(Kokkos::sqrt(static_cast<double>(2.0)*boltz_ *  // KK_DOUBLE: mass is double
+      static_cast<double>(twall) / d_species[ispecies].mass));  // KK_DOUBLE: mass is double
 
     KK_FLOAT r_1 = Kokkos::sqrt(-acc_n*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))));
     KK_FLOAT theta_1 = static_cast<KK_FLOAT>(MathConst::MY_2PI) * static_cast<KK_FLOAT>(rg.drand());
@@ -932,7 +952,8 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       KK_FLOAT P = 0;
       while (static_cast<KK_FLOAT>(rg.drand()) > P) {
         phi_f = static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rg.drand());
-        psi_f = Kokkos::acos(1-rg.drand());
+        psi_f = static_cast<KK_FLOAT>(Kokkos::acos(static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand()
+          static_cast<double>(rg.drand())));  // KK_DOUBLE: 1 - drand() can round to 0 in float
         cos_beta = Kokkos::cos(psi_i)*Kokkos::cos(psi_f) + Kokkos::sin(psi_i)*Kokkos::sin(psi_f)*Kokkos::cos(phi_i - phi_f);
         P = (1-eccen)/(1-eccen*cos_beta);
       }
@@ -942,15 +963,15 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       vtan2 = v_mag * Kokkos::sin(theta_f) * Kokkos::sin(phi_f);
     }
 
-    v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-    v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-    v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+    v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+    v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+    v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
 
     // rotational component (CLL partial accommodation)
 
     if (rotstyle_ == SRA_KK::NONE || d_species[ispecies].rotdof < 2) p->erot = 0.0;
     else {
-      KK_FLOAT erot_mag = Kokkos::sqrt(p->erot*(1-acc_rot)/(boltz_*twall));
+      KK_FLOAT erot_mag = Kokkos::sqrt(p->erot*(1-acc_rot)/(boltz_kk*twall));
       KK_FLOAT r_rot,cos_theta_rot,A_rot,X_rot;
       if (d_species[ispecies].rotdof == 2) {
         r_rot = Kokkos::sqrt(-acc_rot*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))));
@@ -964,7 +985,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
         r_rot = Kokkos::sqrt(acc_rot)*X_rot;
         cos_theta_rot = 2*static_cast<KK_FLOAT>(rg.drand()) - 1;
       }
-      p->erot = boltz_ * twall *
+      p->erot = boltz_kk * twall *
         (r_rot*r_rot + erot_mag*erot_mag + 2*r_rot*erot_mag*cos_theta_rot);
     }
 
@@ -974,19 +995,22 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     KK_FLOAT r_vib,cos_theta_vib,A_vib,X_vib,evib_mag,evib_val;
     if (vibstyle_ == SRA_KK::NONE || vibdof < 2) p->evib = 0.0;
     else if (vibstyle_ == SRA_KK::DISCRETE && vibdof == 2) {
-      KK_FLOAT evib_star = -Kokkos::log(1 - rg.drand() *
-        (1 - Kokkos::exp(-boltz_*d_species[ispecies].vibtemp[0])));
+      KK_FLOAT evib_star = static_cast<KK_FLOAT>(-Kokkos::log(static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand()
+        static_cast<double>(rg.drand()) *  // KK_DOUBLE: 1 - drand()
+        (static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand() can round in float
+         Kokkos::exp(-boltz_*static_cast<double>(d_species[ispecies].vibtemp[0])))));  // KK_DOUBLE: 1 - drand()
       evib_val = p->evib + evib_star;
-      evib_mag = Kokkos::sqrt(evib_val*(1-acc_vib)/(boltz_*twall));
+      evib_mag = Kokkos::sqrt(evib_val*(1-acc_vib)/(boltz_kk*twall));
       r_vib = Kokkos::sqrt(-acc_vib*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))));
       cos_theta_vib = Kokkos::cos(static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rg.drand()));
-      evib_val = boltz_ * twall *
+      evib_val = boltz_kk * twall *
         (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
-      int ivib = evib_val / (boltz_*d_species[ispecies].vibtemp[0]);
-      p->evib = ivib * boltz_ * d_species[ispecies].vibtemp[0];
+      int ivib = static_cast<double>(evib_val) /  // KK_DOUBLE: truncated to an integer level
+        (boltz_*static_cast<double>(d_species[ispecies].vibtemp[0]));  // KK_DOUBLE: truncated to an integer level
+      p->evib = ivib * boltz_kk * d_species[ispecies].vibtemp[0];
     }
     else if (vibstyle_ == SRA_KK::SMOOTH || vibdof >= 2) {
-      evib_mag = Kokkos::sqrt(p->evib*(1-acc_vib)/(boltz_*twall));
+      evib_mag = Kokkos::sqrt(p->evib*(1-acc_vib)/(boltz_kk*twall));
       if (vibdof == 2) {
         r_vib = Kokkos::sqrt(-acc_vib*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))));
         cos_theta_vib = Kokkos::cos(static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rg.drand()));
@@ -999,7 +1023,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
         r_vib = Kokkos::sqrt(acc_vib)*X_vib;
         cos_theta_vib = 2*static_cast<KK_FLOAT>(rg.drand()) - 1;
       }
-      p->evib = boltz_ * twall *
+      p->evib = boltz_kk * twall *
         (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
     }
   }
@@ -1013,12 +1037,13 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   {
     KK_FLOAT tangent1[3],tangent2[3];
     int ispecies = p->ispecies;
+    const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz_);
     KK_FLOAT *v = p->v;
-    KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
+    KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
 
-    tangent1[0] = v[0] - dot*norm[0];
-    tangent1[1] = v[1] - dot*norm[1];
-    tangent1[2] = v[2] - dot*norm[2];
+    tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+    tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+    tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
     if (MathExtraKokkos::lensq3(tangent1) == static_cast<KK_FLOAT>(0.0)) {
       tangent2[0] = static_cast<KK_FLOAT>(rg.drand());
       tangent2[1] = static_cast<KK_FLOAT>(rg.drand());
@@ -1028,13 +1053,13 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     MathExtraKokkos::norm3(tangent1);
     MathExtraKokkos::cross3(norm,tangent1,tangent2);
 
-    KK_FLOAT mass = d_species[ispecies].mass;
+    KK_FLOAT mass = static_cast<KK_FLOAT>(d_species[ispecies].mass);
     KK_FLOAT E_i = static_cast<KK_FLOAT>(0.5) * mass * MathExtraKokkos::lensq3(v);
-    KK_FLOAT E_t = boltz_ * twall;
-    if (bond_flag) E_t += boltz_*bond_trans;
+    KK_FLOAT E_t = boltz_kk * twall;
+    if (bond_flag) E_t += boltz_kk*bond_trans;
     if (initen_flag) E_t += E_i*initen_trans;
     KK_FLOAT E_n = E_t;
-    if (barrier_flag) E_n += boltz_*barrier_val;
+    if (barrier_flag) E_n += boltz_kk*barrier_val;
 
     KK_FLOAT vrm_n = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0)*E_n / mass);
     KK_FLOAT vrm_t = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0)*E_t / mass);
@@ -1044,13 +1069,13 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     KK_FLOAT vtan1 = vtangent * Kokkos::sin(theta);
     KK_FLOAT vtan2 = vtangent * Kokkos::cos(theta);
 
-    v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-    v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-    v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+    v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+    v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+    v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
 
     KK_FLOAT twall_rot = twall, twall_vib = twall;
     if (bond_flag) { twall_rot += bond_rot; twall_vib += bond_vib; }
-    if (initen_flag) { twall_rot += E_i*initen_rot/boltz_; twall_vib += E_i*initen_vib/boltz_; }
+    if (initen_flag) { twall_rot += E_i*initen_rot/boltz_kk; twall_vib += E_i*initen_vib/boltz_kk; }
 
     p->erot = erot_kk(ispecies,twall_rot,rg);
     p->evib = evib_kk(ispecies,twall_vib,rg);

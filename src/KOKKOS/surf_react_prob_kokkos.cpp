@@ -183,7 +183,7 @@ void SurfReactProbKokkos::init_reactions()
       h_products(i,j) = r->products[j];
 
     for (int j = 0; j < MAXCOEFF; j++)
-      h_coeffs(i,j) = r->coeff[j];
+      h_coeffs(i,j) = static_cast<KK_FLOAT>(r->coeff[j]);
   }
 
   Kokkos::deep_copy(d_reactions_n,h_reactions_n);

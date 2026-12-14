@@ -97,7 +97,7 @@ class SurfReactGlobalKokkos : public SurfReactGlobal {
 
     // perform destroy reaction
 
-    if (r < prob_destroy) {
+    if (static_cast<double>(r) < prob_destroy) {  // KK_DOUBLE: probabilities are double
       if (ATOMIC_REDUCTION == 0) {
         d_nsingle()++;
         d_tally_single(0)++;
@@ -114,7 +114,7 @@ class SurfReactGlobalKokkos : public SurfReactGlobal {
     // clone 1st particle to create 2nd particle
     // if add_particle performs a realloc must retry
 
-    if (r < prob_destroy+prob_create) {
+    if (static_cast<double>(r) < prob_destroy+prob_create) {  // KK_DOUBLE: cumulative probability
       if (ATOMIC_REDUCTION == 0) {
         d_nsingle()++;
         d_tally_single(1)++;
