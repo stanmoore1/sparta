@@ -71,12 +71,12 @@ void kk_split_velocity(const double mi, const double mj, const double vcm, const
   constexpr bool original = std::is_same_v<KK_FLOAT,double>;  // KK_DOUBLE: precision test
   const double one = 1.0;  // KK_DOUBLE: the original m*(1/M) in a double build
   if constexpr (original) {
-    vi = vcm + (mj*(one/(mi+mj)))*u;
-    vj = vcm - (mi*(one/(mi+mj)))*u;
+    vi = static_cast<KK_FLOAT>(vcm + (mj*(one/(mi+mj)))*u);
+    vj = static_cast<KK_FLOAT>(vcm - (mi*(one/(mi+mj)))*u);
   } else {
     const double t = (mi/(mi+mj))*u;  // KK_DOUBLE: masses stay double
-    vi = (vcm + u) - t;
-    vj = vcm - t;
+    vi = static_cast<KK_FLOAT>((vcm + u) - t);
+    vj = static_cast<KK_FLOAT>(vcm - t);
   }
 }
 
@@ -88,7 +88,7 @@ KOKKOS_INLINE_FUNCTION
 KK_FLOAT kk_sin_from_cos(const KK_FLOAT c)
 {
   const double one = 1.0;  // KK_DOUBLE: see above
-  return static_cast<KK_FLOAT>(Kokkos::sqrt(one - static_cast<double>(c)*c));  // KK_DOUBLE: see above
+  return static_cast<KK_FLOAT>(Kokkos::sqrt(one - static_cast<double>(c)*static_cast<double>(c)));  // KK_DOUBLE: see above
 }
 
 struct s_COLLIDE_REDUCE {

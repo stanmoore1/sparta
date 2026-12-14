@@ -558,7 +558,7 @@ void CollideVSSKokkos::collisions()
 
   dt = update->dt;
   fnum = update->fnum;
-  boltz = update->boltz;
+  boltz = static_cast<KK_FLOAT>(update->boltz);
 
   // perform collisions:
   // variant for ambipolar approximation or not
@@ -1544,9 +1544,9 @@ void CollideVSSKokkos::operator()(TagCollideCollisionsOneSubcell< DIM, GASTALLY,
   lo[0] = cell.lo[0];
   lo[1] = cell.lo[1];
   lo[2] = cell.lo[2];
-  ood[0] = nsub / (cell.hi[0] - lo[0]);
-  ood[1] = nsub / (cell.hi[1] - lo[1]);
-  if (DIM == 3) ood[2] = nsub / (cell.hi[2] - lo[2]);
+  ood[0] = static_cast<KK_FLOAT>(nsub / (cell.hi[0] - lo[0]));
+  ood[1] = static_cast<KK_FLOAT>(nsub / (cell.hi[1] - lo[1]));
+  if (DIM == 3) ood[2] = static_cast<KK_FLOAT>(nsub / (cell.hi[2] - lo[2]));
   else ood[2] = 0.0;
 
   rebin_subcell<DIM>(icell,np,nsub,lo,ood);
@@ -1704,13 +1704,13 @@ void CollideVSSKokkos::rebin_subcell(int icell, int np, int nsub,
 
   for (int n = 0; n < np; n++) {
     KK_POS_FLOAT *x = d_particles[d_plist(icell,n)].x;
-    int ix = static_cast<int> ((x[0]-lo[0])*ood[0]);
+    int ix = static_cast<int> ((x[0]-lo[0])*static_cast<KK_POS_FLOAT>(ood[0]));
     ix = MIN(MAX(ix,0),nsub-1);
-    int iy = static_cast<int> ((x[1]-lo[1])*ood[1]);
+    int iy = static_cast<int> ((x[1]-lo[1])*static_cast<KK_POS_FLOAT>(ood[1]));
     iy = MIN(MAX(iy,0),nsub-1);
     int iz;
     if (DIM == 3) {
-      iz = static_cast<int> ((x[2]-lo[2])*ood[2]);
+      iz = static_cast<int> ((x[2]-lo[2])*static_cast<KK_POS_FLOAT>(ood[2]));
       iz = MIN(MAX(iz,0),nsub-1);
     } else iz = 0;
 
@@ -1736,13 +1736,13 @@ void CollideVSSKokkos::bin_one_subcell(int icell, int n, int nsub,
 {
   const KK_POS_FLOAT *x = d_particles[d_plist(icell,n)].x;
 
-  int ix = static_cast<int> ((x[0]-lo[0])*ood[0]);
+  int ix = static_cast<int> ((x[0]-lo[0])*static_cast<KK_POS_FLOAT>(ood[0]));
   ix = MIN(MAX(ix,0),nsub-1);
-  int iy = static_cast<int> ((x[1]-lo[1])*ood[1]);
+  int iy = static_cast<int> ((x[1]-lo[1])*static_cast<KK_POS_FLOAT>(ood[1]));
   iy = MIN(MAX(iy,0),nsub-1);
   int iz;
   if (DIM == 3) {
-    iz = static_cast<int> ((x[2]-lo[2])*ood[2]);
+    iz = static_cast<int> ((x[2]-lo[2])*static_cast<KK_POS_FLOAT>(ood[2]));
     iz = MIN(MAX(iz,0),nsub-1);
   } else iz = 0;
 
@@ -3831,15 +3831,15 @@ double CollideVSSKokkos::attempt_collision_kokkos(int icell, int np, double volu
 
  if (mcflag)
    return poisson_kokkos(0.5 * np * (np-1) *
-                         d_vremax(icell,0,0) * dt * fnum / volume, rand_gen);
+                         static_cast<double>(d_vremax(icell,0,0)) * dt * fnum / volume, rand_gen);  // KK_DOUBLE: collision attempt count
 
  if (remainflag) {
    nattempt = 0.5 * np * (np-1) *
-     d_vremax(icell,0,0) * dt * fnum / volume + d_remain(icell,0,0);
+     static_cast<double>(d_vremax(icell,0,0)) * dt * fnum / volume + d_remain(icell,0,0);  // KK_DOUBLE: collision attempt count
    d_remain(icell,0,0) = nattempt - static_cast<int> (nattempt);
  } else {
    nattempt = 0.5 * np * (np-1) *
-     d_vremax(icell,0,0) * dt * fnum / volume + rand_gen.drand();
+     static_cast<double>(d_vremax(icell,0,0)) * dt * fnum / volume + rand_gen.drand();  // KK_DOUBLE: collision attempt count
  }
 
  // DEBUG
@@ -3869,7 +3869,7 @@ double CollideVSSKokkos::attempt_collision_kokkos(int icell, int igroup, int jgr
   if (igroup == jgroup) npairs = 0.5 * ni * (ni-1);
   else npairs = (double) ni * nj;  // KK_DOUBLE: collision attempt count
 
-  nattempt = npairs * d_vremax(icell,igroup,jgroup) * dt * fnum / volume;
+  nattempt = npairs * static_cast<double>(d_vremax(icell,igroup,jgroup)) * dt * fnum / volume;  // KK_DOUBLE: collision attempt count
 
   // MCF scheme: attempt count is a Poisson variate whose mean is the
   //   majorant collision frequency x timestep, remain is not used
@@ -3898,19 +3898,21 @@ double CollideVSSKokkos::poisson_kokkos(double mean, rand_type &rand_gen) const 
   if (mean <= 0.0) return 0.0;
 
   if (mean < 30.0) {
-    KK_FLOAT L = Kokkos::exp(-mean);
+    KK_FLOAT L = static_cast<KK_FLOAT>(Kokkos::exp(-mean));
     KK_FLOAT p = 1.0;
     int k = 0;
     do {
       k++;
       p *= static_cast<KK_FLOAT>(rand_gen.drand());
     } while (p > L);
-    return (KK_FLOAT) (k-1);
+    return static_cast<double>(k-1);  // KK_DOUBLE: attempt count
   }
 
-  KK_FLOAT value = Kokkos::floor(mean + Kokkos::sqrt(mean)*static_cast<KK_FLOAT>(rand_gen.normal()) + static_cast<KK_FLOAT>(0.5));
+  KK_FLOAT value = static_cast<KK_FLOAT>(
+    Kokkos::floor(mean + Kokkos::sqrt(mean)*static_cast<double>(rand_gen.normal()) +  // KK_DOUBLE: attempt count
+                  static_cast<double>(0.5)));  // KK_DOUBLE: attempt count
   if (value < static_cast<KK_FLOAT>(0.0)) return 0.0;
-  return value;
+  return static_cast<double>(value);  // KK_DOUBLE: attempt count
 }
 
 /* ----------------------------------------------------------------------
@@ -3982,9 +3984,12 @@ void CollideVSSKokkos::setup_collision_kokkos(OnePartKK *ip, OnePartKK *jp,
   KK_FLOAT *vj = jp->v;
   const double mass_i = d_species[isp].mass;  // KK_DOUBLE: precision_map.json keep_double_identifiers
   const double mass_j = d_species[jsp].mass;  // KK_DOUBLE: precision_map.json keep_double_identifiers
-  precoln.ucmf = kk_cm_velocity(mass_i,vi[0],mass_j,vj[0]);
-  precoln.vcmf = kk_cm_velocity(mass_i,vi[1],mass_j,vj[1]);
-  precoln.wcmf = kk_cm_velocity(mass_i,vi[2],mass_j,vj[2]);
+  precoln.ucmf = static_cast<KK_FLOAT>(kk_cm_velocity(mass_i,static_cast<double>(vi[0]),  // KK_DOUBLE: masses stay double
+                                                       mass_j,static_cast<double>(vj[0])));  // KK_DOUBLE: masses stay double
+  precoln.vcmf = static_cast<KK_FLOAT>(kk_cm_velocity(mass_i,static_cast<double>(vi[1]),  // KK_DOUBLE: masses stay double
+                                                       mass_j,static_cast<double>(vj[1])));  // KK_DOUBLE: masses stay double
+  precoln.wcmf = static_cast<KK_FLOAT>(kk_cm_velocity(mass_i,static_cast<double>(vi[2]),  // KK_DOUBLE: masses stay double
+                                                       mass_j,static_cast<double>(vj[2])));  // KK_DOUBLE: masses stay double
 
   postcoln.etrans = precoln.etrans;
   postcoln.erot = 0.0;
@@ -4076,9 +4081,12 @@ int CollideVSSKokkos::perform_collision_kokkos(OnePartKK *&ip,
     KK_FLOAT *vi = ip->v;
     KK_FLOAT *vj = jp->v;
 
-    const KK_FLOAT ucmf = kk_cm_velocity(precoln.imass,vi[0],precoln.jmass,vj[0]);
-    const KK_FLOAT vcmf = kk_cm_velocity(precoln.imass,vi[1],precoln.jmass,vj[1]);
-    const KK_FLOAT wcmf = kk_cm_velocity(precoln.imass,vi[2],precoln.jmass,vj[2]);
+    const KK_FLOAT ucmf = static_cast<KK_FLOAT>(kk_cm_velocity(precoln.imass,static_cast<double>(vi[0]),  // KK_DOUBLE: masses stay double
+                                                                precoln.jmass,static_cast<double>(vj[0])));  // KK_DOUBLE: masses stay double
+    const KK_FLOAT vcmf = static_cast<KK_FLOAT>(kk_cm_velocity(precoln.imass,static_cast<double>(vi[1]),  // KK_DOUBLE: masses stay double
+                                                                precoln.jmass,static_cast<double>(vj[1])));  // KK_DOUBLE: masses stay double
+    const KK_FLOAT wcmf = static_cast<KK_FLOAT>(kk_cm_velocity(precoln.imass,static_cast<double>(vi[2]),  // KK_DOUBLE: masses stay double
+                                                                precoln.jmass,static_cast<double>(vj[2])));  // KK_DOUBLE: masses stay double
 
     vi[0] = ucmf;
     vi[1] = vcmf;
@@ -4177,9 +4185,9 @@ void CollideVSSKokkos::SCATTER_TwoBodyScattering(OnePartKK *ip,
 
   // new velocities for the products
 
-  kk_split_velocity(mass_i,mass_j,precoln.ucmf,ua,vi[0],vj[0]);
-  kk_split_velocity(mass_i,mass_j,precoln.vcmf,vb,vi[1],vj[1]);
-  kk_split_velocity(mass_i,mass_j,precoln.wcmf,wc,vi[2],vj[2]);
+  kk_split_velocity(mass_i,mass_j,static_cast<double>(precoln.ucmf),static_cast<double>(ua),vi[0],vj[0]);  // KK_DOUBLE: masses stay double
+  kk_split_velocity(mass_i,mass_j,static_cast<double>(precoln.vcmf),static_cast<double>(vb),vi[1],vj[1]);  // KK_DOUBLE: masses stay double
+  kk_split_velocity(mass_i,mass_j,static_cast<double>(precoln.wcmf),static_cast<double>(wc),vi[2],vj[2]);  // KK_DOUBLE: masses stay double
 }
 
 /* ---------------------------------------------------------------------- */
@@ -4372,12 +4380,15 @@ void CollideVSSKokkos::SCATTER_ThreeBodyScattering(OnePartKK *ip,
   KK_FLOAT eps = static_cast<KK_FLOAT>(rand_gen.drand()) * 2*static_cast<KK_FLOAT>(MY_PI);
 
   if (Kokkos::fabs(alpha_r - static_cast<KK_FLOAT>(1.0)) < static_cast<KK_FLOAT>(0.001)) {
-    KK_FLOAT vr = Kokkos::sqrt(2*postcoln.etrans/mr);
+    KK_FLOAT vr = static_cast<KK_FLOAT>(
+      Kokkos::sqrt(static_cast<double>(2.0)*static_cast<double>(postcoln.etrans)/mr));  // KK_DOUBLE: mr is double
     ua = vr*cosX;
     vb = vr*sinX*Kokkos::cos(eps);
     wc = vr*sinX*Kokkos::sin(eps);
   } else {
-    KK_FLOAT scale = Kokkos::sqrt((static_cast<KK_FLOAT>(2.0)*postcoln.etrans) / (mr*precoln.vr2));
+    KK_FLOAT scale = static_cast<KK_FLOAT>(
+      Kokkos::sqrt((static_cast<double>(2.0)*static_cast<double>(postcoln.etrans)) /  // KK_DOUBLE: mr is double
+                   (mr*static_cast<double>(precoln.vr2))));  // KK_DOUBLE: mr is double
     vrc[0] = vi[0]-vj[0];
     vrc[1] = vi[1]-vj[1];
     vrc[2] = vi[2]-vj[2];
@@ -4397,9 +4408,9 @@ void CollideVSSKokkos::SCATTER_ThreeBodyScattering(OnePartKK *ip,
 
   // new velocities for the products
 
-  kk_split_velocity(mass_ij,mass_k,precoln.ucmf,ua,vi[0],vk[0]);
-  kk_split_velocity(mass_ij,mass_k,precoln.vcmf,vb,vi[1],vk[1]);
-  kk_split_velocity(mass_ij,mass_k,precoln.wcmf,wc,vi[2],vk[2]);
+  kk_split_velocity(mass_ij,mass_k,static_cast<double>(precoln.ucmf),static_cast<double>(ua),vi[0],vk[0]);  // KK_DOUBLE: masses stay double
+  kk_split_velocity(mass_ij,mass_k,static_cast<double>(precoln.vcmf),static_cast<double>(vb),vi[1],vk[1]);  // KK_DOUBLE: masses stay double
+  kk_split_velocity(mass_ij,mass_k,static_cast<double>(precoln.wcmf),static_cast<double>(wc),vi[2],vk[2]);  // KK_DOUBLE: masses stay double
   vj[0] = vi[0];
   vj[1] = vi[1];
   vj[2] = vi[2];
@@ -4543,7 +4554,7 @@ void CollideVSSKokkos::EEXCHANGE_ReactingEDisposal(OnePartKK *ip,
         do {
           ivib = static_cast<int>
             (rand_gen.drand()*(max_level+AdjustFactor));
-          p->evib = (double)  // KK_DOUBLE: vib level energy
+          p->evib = static_cast<KK_FLOAT>  // vib level energy
             (ivib * boltz * d_species[sp].vibtemp[0]);
           State_prob = Kokkos::pow((static_cast<KK_FLOAT>(1.0) - p->evib / E_Dispose), b_vib);
         } while (State_prob < static_cast<KK_FLOAT>(rand_gen.drand()));
@@ -4622,8 +4633,9 @@ KOKKOS_INLINE_FUNCTION
 KK_FLOAT CollideVSSKokkos::eff_vib_dof(KK_FLOAT theta, KK_FLOAT tcoll) const
 {
   if (theta <= static_cast<KK_FLOAT>(0.0) || tcoll <= static_cast<KK_FLOAT>(0.0)) return 0.0;
-  KK_POS_FLOAT x = theta / tcoll;
-  return static_cast<KK_POS_FLOAT>(2.0) * x / (Kokkos::exp(x) - static_cast<KK_POS_FLOAT>(1.0));
+  KK_POS_FLOAT x = static_cast<KK_POS_FLOAT>(theta / tcoll);
+  return static_cast<KK_FLOAT>(static_cast<KK_POS_FLOAT>(2.0) * x /
+                               (Kokkos::exp(x) - static_cast<KK_POS_FLOAT>(1.0)));
 }
 
 /* ----------------------------------------------------------------------
@@ -4740,8 +4752,9 @@ int CollideVSSKokkos::find_nn_group(rand_type &rand_gen, int icell, int i,
   ipart = &d_particles[d_plist(icell,d_glist(icell,ig,i))];
   KK_FLOAT *vi = ipart->v;
   KK_POS_FLOAT *xi = ipart->x;
-  KK_POS_FLOAT threshsq = dt*dt * (vi[0]*vi[0]+vi[1]*vi[1]+vi[2]*vi[2]);
-  KK_POS_FLOAT minrsq = BIG;
+  KK_POS_FLOAT threshsq = static_cast<KK_POS_FLOAT>(dt*dt) *
+    static_cast<KK_POS_FLOAT>(vi[0]*vi[0]+vi[1]*vi[1]+vi[2]*vi[2]);
+  KK_POS_FLOAT minrsq = static_cast<KK_POS_FLOAT>(BIG);
 
   // nlimit = max # of J candidates to consider
 
@@ -4829,8 +4842,9 @@ int CollideVSSKokkos::find_nn(rand_type &rand_gen, int i, int np, int icell) con
   ipart = &d_particles[d_plist(icell,i)];
   KK_FLOAT *vi = ipart->v;
   KK_POS_FLOAT *xi = ipart->x;
-  KK_POS_FLOAT threshsq =  dt*dt * (vi[0]*vi[0]+vi[1]*vi[1]+vi[2]*vi[2]);
-  KK_POS_FLOAT minrsq = BIG;
+  KK_POS_FLOAT threshsq =  static_cast<KK_POS_FLOAT>(dt*dt) *
+    static_cast<KK_POS_FLOAT>(vi[0]*vi[0]+vi[1]*vi[1]+vi[2]*vi[2]);
+  KK_POS_FLOAT minrsq = static_cast<KK_POS_FLOAT>(BIG);
 
   // nlimit = max # of J candidates to consider
 
