@@ -170,7 +170,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
     // set temperature of isurf if VARSURF or CUSTOM
 
-    KK_FLOAT tsurf_local = tsurf;
+    KK_FLOAT tsurf_local = static_cast<KK_FLOAT>(tsurf);
     if (persurf_temperature) {
       tsurf_local = d_t_persurf[isurf];
       if (tsurf_local <= static_cast<KK_FLOAT>(0.0)) Kokkos::abort("Surf_collide tsurf <= 0.0");
@@ -232,16 +232,19 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
     KK_FLOAT tangent1[3],tangent2[3];
     int ispecies = p->ispecies;
+    const KK_FLOAT theta_peak_kk = static_cast<KK_FLOAT>(theta_peak);
+    const KK_FLOAT var_alpha_sq_kk = static_cast<KK_FLOAT>(var_alpha_sq);
+    const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz);
 
     KK_FLOAT vperp, vtan1, vtan2;
-    KK_FLOAT mass = d_species[ispecies].mass;
+    KK_FLOAT mass = static_cast<KK_FLOAT>(d_species[ispecies].mass);
 
     KK_FLOAT *v = p->v;
-    KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
+    KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
 
-    tangent1[0] = v[0] - dot*norm[0];
-    tangent1[1] = v[1] - dot*norm[1];
-    tangent1[2] = v[2] - dot*norm[2];
+    tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+    tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+    tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
 
     if (MathExtraKokkos::lensq3(tangent1) == static_cast<KK_FLOAT>(0.0)) {
       tangent2[0] = static_cast<KK_FLOAT>(rand_gen.drand());
@@ -271,17 +274,17 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
     while (static_cast<KK_FLOAT>(rand_gen.drand()) > P) {
       theta_f = static_cast<KK_FLOAT>(MathConst::MY_PI2) * static_cast<KK_FLOAT>(rand_gen.drand());
-      P = Kokkos::pow(Kokkos::cos( theta_f - theta_peak ),cos_theta_pow) * Kokkos::sin(theta_f);
+      P = Kokkos::pow(Kokkos::cos( theta_f - theta_peak_kk ),static_cast<KK_FLOAT>(cos_theta_pow)) * Kokkos::sin(theta_f);
       if (double_flag) {
-        if (theta_f > theta_peak)
-          P = Kokkos::pow(Kokkos::cos( theta_f - theta_peak ),cos_theta_pow_2) * Kokkos::sin(theta_f);
+        if (theta_f > theta_peak_kk)
+          P = Kokkos::pow(Kokkos::cos( theta_f - theta_peak_kk ),static_cast<KK_FLOAT>(cos_theta_pow_2)) * Kokkos::sin(theta_f);
       }
 
       if (step_flag) {
         KK_FLOAT func_step = 0.0;
         KK_FLOAT tan_theta = Kokkos::tan(theta_f);
         KK_FLOAT cotangent = static_cast<KK_FLOAT>(1.0)/tan_theta;
-        if (cotangent > step_size) func_step = 1 - step_size*tan_theta;
+        if (cotangent > static_cast<KK_FLOAT>(step_size)) func_step = 1 - static_cast<KK_FLOAT>(step_size)*tan_theta;
         P *= func_step;
       }
     }
@@ -291,7 +294,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
     P = 0.0;
     while (static_cast<KK_FLOAT>(rand_gen.drand()) > P) {
       phi_f = phi_peak + static_cast<KK_FLOAT>(MathConst::MY_PI) * (2*static_cast<KK_FLOAT>(rand_gen.drand()) - 1);
-      P = Kokkos::pow(Kokkos::cos( static_cast<KK_FLOAT>(0.5)*(phi_f - phi_peak) ),cos_phi_pow);
+      P = Kokkos::pow(Kokkos::cos( static_cast<KK_FLOAT>(0.5)*(phi_f - phi_peak) ),static_cast<KK_FLOAT>(cos_phi_pow));
     }
 
     if (phi_f > static_cast<KK_FLOAT>(MathConst::MY_PI)) phi_f -= static_cast<KK_FLOAT>(MathConst::MY_2PI);
@@ -299,40 +302,40 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
     KK_FLOAT v_f_avg = 0.0;
     if (softsphere_flag) {
-      KK_FLOAT mu = d_species[ispecies].molwt/eff_mass;
+      KK_FLOAT mu = static_cast<KK_FLOAT>(d_species[ispecies].molwt/eff_mass);
       KK_FLOAT cos_khi = Kokkos::cos(static_cast<KK_FLOAT>(MathConst::MY_PI) - theta_i - theta_f);
       KK_FLOAT sin_khi_sq = 1 - cos_khi*cos_khi;
       KK_FLOAT dE, E_f_avg;
 
       dE = 2*mu/((mu+1)*(mu+1)) *
-        (1 + mu*sin_khi_sq + eng_ratio*(mu+1)/(2*mu) -
-         cos_khi*Kokkos::sqrt(1 - mu*mu*sin_khi_sq - eng_ratio*(mu + 1)));
+        (1 + mu*sin_khi_sq + static_cast<KK_FLOAT>(eng_ratio)*(mu+1)/(2*mu) -
+         cos_khi*Kokkos::sqrt(1 - mu*mu*sin_khi_sq - static_cast<KK_FLOAT>(eng_ratio)*(mu + 1)));
       E_f_avg = E_i * (1 - dE);
-      v_f_avg = var_alpha_sq * Kokkos::sqrt(mass/(2*E_f_avg)) *
-        (2*E_f_avg/(mass*var_alpha_sq) - 1);
+      v_f_avg = var_alpha_sq_kk * Kokkos::sqrt(mass/(2*E_f_avg)) *
+        (2*E_f_avg/(mass*var_alpha_sq_kk) - 1);
     } else {
-      v_f_avg = u0_a*twall + u0_b;
+      v_f_avg = static_cast<KK_FLOAT>(u0_a)*twall + static_cast<KK_FLOAT>(u0_b);
     }
 
-    KK_FLOAT v_f_max = static_cast<KK_FLOAT>(0.5) * (v_f_avg + Kokkos::sqrt(v_f_avg*v_f_avg + 6*var_alpha_sq));
+    KK_FLOAT v_f_max = static_cast<KK_FLOAT>(0.5) * (v_f_avg + Kokkos::sqrt(v_f_avg*v_f_avg + 6*var_alpha_sq_kk));
     KK_FLOAT f_max = v_f_max*v_f_max*v_f_max *
-      Kokkos::exp(-(v_f_max - v_f_avg) * (v_f_max - v_f_avg)/(var_alpha_sq));
+      Kokkos::exp(-(v_f_max - v_f_avg) * (v_f_max - v_f_avg)/(var_alpha_sq_kk));
 
     KK_FLOAT v_f_mag;
     P = 0.0;
     while (static_cast<KK_FLOAT>(rand_gen.drand()) > P) {
-      v_f_mag = v_f_max + 3 * var_alpha * ( 2 * static_cast<KK_FLOAT>(rand_gen.drand()) - 1 );
+      v_f_mag = v_f_max + 3 * static_cast<KK_FLOAT>(var_alpha) * ( 2 * static_cast<KK_FLOAT>(rand_gen.drand()) - 1 );
       P = v_f_mag*v_f_mag*v_f_mag/(f_max) *
-        Kokkos::exp(-(v_f_mag - v_f_avg)*(v_f_mag - v_f_avg)/(var_alpha_sq));
+        Kokkos::exp(-(v_f_mag - v_f_avg)*(v_f_mag - v_f_avg)/(var_alpha_sq_kk));
     }
 
     vperp = v_f_mag * Kokkos::cos(theta_f);
     vtan1 = v_f_mag * Kokkos::sin(theta_f) * Kokkos::cos(phi_f);
     vtan2 = v_f_mag * Kokkos::sin(theta_f) * Kokkos::sin(phi_f);
 
-    v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-    v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-    v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+    v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+    v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+    v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
 
     if (intenergy_flag) {
       KK_FLOAT E_f = static_cast<KK_FLOAT>(0.5) * mass * v_f_mag * v_f_mag;
@@ -342,7 +345,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
       if (rotstyle == NONE || d_species[ispecies].rotdof < 2) p->erot = 0.0;
       else {
-        p->erot += rot_frac*extra_energy;
+        p->erot += static_cast<KK_FLOAT>(rot_frac)*extra_energy;
         if (p->erot < static_cast<KK_FLOAT>(0.0)) p->erot = 0.0;
       }
 
@@ -354,14 +357,14 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
         p->evib = 0.0;
       } else {
         const KK_FLOAT *vibtemp = d_species[ispecies].vibtemp;
-        KK_FLOAT evib_val = p->evib + vib_frac*extra_energy;
+        KK_FLOAT evib_val = p->evib + static_cast<KK_FLOAT>(vib_frac)*extra_energy;
         if (evib_val < static_cast<KK_FLOAT>(0.0)) evib_val = 0.0;
 
         if (vibstyle == SMOOTH) {
           p->evib = evib_val;
         } else if (vibdof == 2) {
-          int ivib =  evib_val / (boltz*vibtemp[0]);
-          p->evib = ivib * boltz * vibtemp[0];
+          int ivib =  static_cast<double>(evib_val) / (boltz*static_cast<double>(vibtemp[0]));  // KK_DOUBLE: truncated to an integer level
+          p->evib = ivib * boltz_kk * vibtemp[0];
         } else {
           // vibmode degeneracies are expanded into individual oscillators at
           // setup time (see Particle::add_species), so nvibmode already counts
@@ -374,8 +377,8 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
             tot_temp += vibtemp[imode];
 
           for (int imode=0; imode<nvibmode; imode++) {
-            int ivib = evib_val / (boltz*tot_temp);
-            evib_sum += ivib * boltz * vibtemp[imode];
+            int ivib = static_cast<double>(evib_val) / (boltz*static_cast<double>(tot_temp));  // KK_DOUBLE: truncated to an integer level
+            evib_sum += ivib * boltz_kk * vibtemp[imode];
           }
 
           p->evib = evib_sum;
