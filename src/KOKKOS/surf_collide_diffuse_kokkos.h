@@ -179,7 +179,7 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
 
     // set temperature of isurf if VARSURF or CUSTOM
 
-    KK_FLOAT tsurf_local = tsurf;
+    KK_FLOAT tsurf_local = static_cast<KK_FLOAT>(tsurf);
     if (persurf_temperature) {
       tsurf_local = d_t_persurf[isurf];
       if (tsurf_local <= static_cast<KK_FLOAT>(0.0)) Kokkos::abort("Surf_collide tsurf <= 0.0");
@@ -192,7 +192,7 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
     //   temperature of the particle, e.g. fix vibmode and fix ambipolar
 
     if (ip) {
-      if (!velreset) diffuse(ip,norm,tsurf_local,acc);
+      if (!velreset) diffuse(ip,norm,tsurf_local,static_cast<KK_FLOAT>(acc));
       int i = ip - d_particles.data();
       if (ambi_flag)
         fix_ambi_kk_copy.obj.update_custom_kokkos(i,tsurf_local,tsurf_local,tsurf_local,vstream);
@@ -200,7 +200,7 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
         fix_vibmode_kk_copy.obj.update_custom_kokkos(i,tsurf_local,tsurf_local,tsurf_local,vstream);
     }
     if (REACT && jp) {
-      if (!velreset) diffuse(jp,norm,tsurf_local,acc);
+      if (!velreset) diffuse(jp,norm,tsurf_local,static_cast<KK_FLOAT>(acc));
       int j = jp - d_particles.data();
       if (ambi_flag)
         fix_ambi_kk_copy.obj.update_custom_kokkos(j,tsurf_local,tsurf_local,tsurf_local,vstream);
@@ -240,8 +240,8 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
   void wrapper_kokkos(OnePartKK *p, const KK_POS_FLOAT *norm,
                       int *, KK_FLOAT *coeffs) const
   {
-    KK_FLOAT twall = tsurf;
-    KK_FLOAT acc_local = acc;
+    KK_FLOAT twall = static_cast<KK_FLOAT>(tsurf);
+    KK_FLOAT acc_local = static_cast<KK_FLOAT>(acc);
     if (coeffs) {
       twall = coeffs[0];
       acc_local = coeffs[1];
@@ -275,7 +275,8 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
       KK_FLOAT tangent1[3],tangent2[3];
       int ispecies = p->ispecies;
 
-      KK_FLOAT vrm = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0)*boltz * twall / d_species[ispecies].mass);
+      KK_FLOAT vrm = static_cast<KK_FLOAT>(Kokkos::sqrt(static_cast<double>(2.0)*boltz *  // KK_DOUBLE: mass is double
+        static_cast<double>(twall) / d_species[ispecies].mass));  // KK_DOUBLE: mass is double
       KK_FLOAT vperp = vrm * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
 
       KK_FLOAT theta = static_cast<KK_FLOAT>(MathConst::MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
@@ -284,13 +285,13 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
       KK_FLOAT vtan2 = vtangent * Kokkos::cos(theta);
 
       KK_FLOAT *v = p->v;
-      KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
+      KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
 
       KK_FLOAT beta_un,normalized_distbn_fn;
 
-      tangent1[0] = v[0] - dot*norm[0];
-      tangent1[1] = v[1] - dot*norm[1];
-      tangent1[2] = v[2] - dot*norm[2];
+      tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+      tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+      tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
 
       if (MathExtraKokkos::lensq3(tangent1) == static_cast<KK_FLOAT>(0.0)) {
         tangent2[0] = static_cast<KK_FLOAT>(rand_gen.drand());
@@ -308,8 +309,9 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
       if (trflag) {
         KK_FLOAT vxdelta,vydelta,vzdelta;
         if (tflag) {
-          vxdelta = vx; vydelta = vy; vzdelta = vz;
-          KK_FLOAT dot = vxdelta*norm[0] + vydelta*norm[1] + vzdelta*norm[2];
+          vxdelta = static_cast<KK_FLOAT>(vx); vydelta = static_cast<KK_FLOAT>(vy); vzdelta = static_cast<KK_FLOAT>(vz);
+          KK_FLOAT dot = vxdelta*static_cast<KK_FLOAT>(norm[0]) + vydelta*static_cast<KK_FLOAT>(norm[1]) +
+            vzdelta*static_cast<KK_FLOAT>(norm[2]);
 
           if (Kokkos::fabs(dot) > static_cast<KK_FLOAT>(0.001)) {
             dot /= vrm;
@@ -327,25 +329,32 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
 
         } else {
           KK_POS_FLOAT *x = p->x;
-          vxdelta = wy*(x[2]-pz) - wz*(x[1]-py);
-          vydelta = wz*(x[0]-px) - wx*(x[2]-pz);
-          vzdelta = wx*(x[1]-py) - wy*(x[0]-px);
-          KK_FLOAT dot = vxdelta*norm[0] + vydelta*norm[1] + vzdelta*norm[2];
-          vxdelta -= dot*norm[0];
-          vydelta -= dot*norm[1];
-          vzdelta -= dot*norm[2];
+          const KK_FLOAT wx_kk = static_cast<KK_FLOAT>(wx);
+          const KK_FLOAT wy_kk = static_cast<KK_FLOAT>(wy);
+          const KK_FLOAT wz_kk = static_cast<KK_FLOAT>(wz);
+          const KK_POS_FLOAT px_kk = static_cast<KK_POS_FLOAT>(px);
+          const KK_POS_FLOAT py_kk = static_cast<KK_POS_FLOAT>(py);
+          const KK_POS_FLOAT pz_kk = static_cast<KK_POS_FLOAT>(pz);
+          vxdelta = wy_kk*static_cast<KK_FLOAT>(x[2]-pz_kk) - wz_kk*static_cast<KK_FLOAT>(x[1]-py_kk);
+          vydelta = wz_kk*static_cast<KK_FLOAT>(x[0]-px_kk) - wx_kk*static_cast<KK_FLOAT>(x[2]-pz_kk);
+          vzdelta = wx_kk*static_cast<KK_FLOAT>(x[1]-py_kk) - wy_kk*static_cast<KK_FLOAT>(x[0]-px_kk);
+          KK_FLOAT dot = vxdelta*static_cast<KK_FLOAT>(norm[0]) + vydelta*static_cast<KK_FLOAT>(norm[1]) +
+            vzdelta*static_cast<KK_FLOAT>(norm[2]);
+          vxdelta -= dot*static_cast<KK_FLOAT>(norm[0]);
+          vydelta -= dot*static_cast<KK_FLOAT>(norm[1]);
+          vzdelta -= dot*static_cast<KK_FLOAT>(norm[2]);
         }
 
-        v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0] + vxdelta;
-        v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1] + vydelta;
-        v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2] + vzdelta;
+        v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0] + vxdelta;
+        v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1] + vydelta;
+        v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2] + vzdelta;
 
       // no translation or rotation
 
       } else {
-        v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-        v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-        v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+        v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+        v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+        v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
       }
 
       // initialize rot/vib energy
@@ -366,16 +375,17 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
   KK_FLOAT erot(int isp, KK_FLOAT temp_thermal, rand_type &rand_gen, double boltz) const  // KK_DOUBLE: host constant
   {
     KK_FLOAT eng,a,erm,b;
+    const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz);
 
     if (rotstyle == NONE) return 0.0;
     if (d_species[isp].rotdof < 2) return 0.0;
 
     if (rotstyle == DISCRETE && d_species[isp].rotdof == 2) {
-      int irot = -Kokkos::log(drand_open(rand_gen)) * temp_thermal /
-        d_species[isp].rottemp[0];
-      eng = irot * boltz * d_species[isp].rottemp[0];
+      int irot = -Kokkos::log(drand_open(rand_gen)) * static_cast<double>(temp_thermal) /  // KK_DOUBLE: truncated to an integer level
+        static_cast<double>(d_species[isp].rottemp[0]);  // KK_DOUBLE: truncated to an integer level
+      eng = irot * boltz_kk * d_species[isp].rottemp[0];
     } else if (rotstyle == SMOOTH && d_species[isp].rotdof == 2) {
-      eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))) * boltz * temp_thermal;
+      eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))) * boltz_kk * temp_thermal;
     } else {
       a = static_cast<KK_FLOAT>(0.5)*d_species[isp].rotdof-static_cast<KK_FLOAT>(1.0);
       // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -387,7 +397,7 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
         b = Kokkos::pow(erm/a,a) * Kokkos::exp(a-erm);
         if (b > static_cast<KK_FLOAT>(rand_gen.drand())) break;
       }
-      eng = erm * boltz * temp_thermal;
+      eng = erm * boltz_kk * temp_thermal;
     }
 
    return eng;
@@ -404,6 +414,7 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
   KK_FLOAT evib(int isp, KK_FLOAT temp_thermal, rand_type &rand_gen, double boltz) const  // KK_DOUBLE: host constant
   {
     KK_FLOAT eng,a,erm,b;
+    const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz);
 
     if (vibstyle == NONE || d_species[isp].vibdof < 2) return 0.0;
 
@@ -413,12 +424,12 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
     eng = 0.0;
 
     if (vibstyle == DISCRETE && d_species[isp].vibdof == 2) {
-      int ivib = -Kokkos::log(drand_open(rand_gen)) * temp_thermal /
-        d_species[isp].vibtemp[0];
-      eng = ivib * boltz * d_species[isp].vibtemp[0];
+      int ivib = -Kokkos::log(drand_open(rand_gen)) * static_cast<double>(temp_thermal) /  // KK_DOUBLE: truncated to an integer level
+        static_cast<double>(d_species[isp].vibtemp[0]);  // KK_DOUBLE: truncated to an integer level
+      eng = ivib * boltz_kk * d_species[isp].vibtemp[0];
     } else if (vibstyle == SMOOTH || d_species[isp].vibdof >= 2) {
       if (d_species[isp].vibdof == 2)
-        eng = -Kokkos::log(drand_open(rand_gen)) * boltz * temp_thermal;
+        eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))) * boltz_kk * temp_thermal;
       else if (d_species[isp].vibdof > 2) {
         a = static_cast<KK_FLOAT>(0.5)*d_species[isp].vibdof-static_cast<KK_FLOAT>(1.);
         // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -430,7 +441,7 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
           b = Kokkos::pow(erm/a,a) * Kokkos::exp(a-erm);
           if (b > static_cast<KK_FLOAT>(rand_gen.drand())) break;
         }
-        eng = erm * boltz * temp_thermal;
+        eng = erm * boltz_kk * temp_thermal;
       }
     }
 
