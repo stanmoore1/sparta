@@ -17,11 +17,12 @@ running kk_prec_convert.py --apply or by hand.
 With --promotions BUILD_LOG it instead checks a build log of a reduced
 precision build compiled with -Wdouble-promotion: double arithmetic in
 device code, where a KK precision value meets a double (typically a double
-member such as a host scalar read in a kernel).  Most of it is on purpose
-(masses, accumulators, attempt counts, mixed mode positions), so the count
-per file and mode is compared with promotions_allowlist.json and the check
-fails if a file has more than recorded.  After a reviewed change, record
-the new counts with --update-allowlist.
+member such as a host scalar read in a kernel).  Double arithmetic that is
+on purpose (masses, accumulators, attempt counts, mixed mode positions) is
+written with explicit casts, which do not warn,
+so the allowlist promotions_allowlist.json is empty: the check fails if a
+file has more promotions than recorded there.  Record counts with
+--update-allowlist only after a reviewed exception.
 
 usage: kk_prec_audit.py [-v] [files]
        kk_prec_audit.py --promotions BUILD_LOG --mode mixed|single [--update-allowlist]
