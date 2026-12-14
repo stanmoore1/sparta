@@ -170,7 +170,7 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
 
     // set temperature of isurf if VARSURF or CUSTOM
 
-    KK_FLOAT tsurf_local = tsurf;
+    KK_FLOAT tsurf_local = static_cast<KK_FLOAT>(tsurf);
     if (persurf_temperature) {
       tsurf_local = d_t_persurf[isurf];
       if (tsurf_local <= static_cast<KK_FLOAT>(0.0)) Kokkos::abort("Surf_collide tsurf <= 0.0");
@@ -229,18 +229,24 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
   void cll(OnePartKK *p, const KK_POS_FLOAT *norm, const KK_FLOAT twall) const
   {
     rand_type rand_gen = rand_pool.get_state();
+    const KK_FLOAT boltz_kk = static_cast<KK_FLOAT>(boltz);
+    const KK_FLOAT acc_n_kk = static_cast<KK_FLOAT>(acc_n);
+    const KK_FLOAT acc_t_kk = static_cast<KK_FLOAT>(acc_t);
+    const KK_FLOAT acc_rot_kk = static_cast<KK_FLOAT>(acc_rot);
+    const KK_FLOAT acc_vib_kk = static_cast<KK_FLOAT>(acc_vib);
+    const KK_FLOAT eccen_kk = static_cast<KK_FLOAT>(eccen);
 
     KK_FLOAT tangent1[3],tangent2[3];
     int ispecies = p->ispecies;
     KK_FLOAT beta_un,normalized_distbn_fn;
 
     KK_FLOAT *v = p->v;
-    KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
+    KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
     KK_FLOAT vrm, vperp, vtan1, vtan2;
 
-    tangent1[0] = v[0] - dot*norm[0];
-    tangent1[1] = v[1] - dot*norm[1];
-    tangent1[2] = v[2] - dot*norm[2];
+    tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+    tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+    tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
 
     if (MathExtraKokkos::lensq3(tangent1) == static_cast<KK_FLOAT>(0.0)) {
       tangent2[0] = static_cast<KK_FLOAT>(rand_gen.drand());
@@ -254,20 +260,21 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
 
     KK_FLOAT tan1 = MathExtraKokkos::dot3(v,tangent1);
 
-    vrm = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0)*boltz * twall / d_species[ispecies].mass);
+    vrm = static_cast<KK_FLOAT>(Kokkos::sqrt(static_cast<double>(2.0)*boltz *  // KK_DOUBLE: mass is double
+      static_cast<double>(twall) / d_species[ispecies].mass));  // KK_DOUBLE: mass is double
 
     // CLL model normal velocity
 
-    KK_FLOAT r_1 = Kokkos::sqrt(-acc_n*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
+    KK_FLOAT r_1 = Kokkos::sqrt(-acc_n_kk*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
     KK_FLOAT theta_1 = static_cast<KK_FLOAT>(MathConst::MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
-    KK_FLOAT dot_norm = dot/vrm * Kokkos::sqrt(1-acc_n);
+    KK_FLOAT dot_norm = dot/vrm * Kokkos::sqrt(1-acc_n_kk);
     vperp = vrm * Kokkos::sqrt(r_1*r_1 + dot_norm*dot_norm + 2*r_1*dot_norm*Kokkos::cos(theta_1));
 
     // CLL model tangential velocities
 
-    KK_FLOAT r_2 = Kokkos::sqrt(-acc_t*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
+    KK_FLOAT r_2 = Kokkos::sqrt(-acc_t_kk*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
     KK_FLOAT theta_2 = static_cast<KK_FLOAT>(MathConst::MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
-    KK_FLOAT vtangent = tan1/vrm * Kokkos::sqrt(1-acc_t);
+    KK_FLOAT vtangent = tan1/vrm * Kokkos::sqrt(1-acc_t_kk);
     vtan1 = vrm * (vtangent + r_2*Kokkos::cos(theta_2));
     vtan2 = vrm * r_2 * Kokkos::sin(theta_2);
 
@@ -288,10 +295,11 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
       KK_FLOAT P = 0;
       while (static_cast<KK_FLOAT>(rand_gen.drand()) > P) {
         phi_f = static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rand_gen.drand());
-        psi_f = Kokkos::acos(1-rand_gen.drand());
+        psi_f = static_cast<KK_FLOAT>(Kokkos::acos(static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand()
+          static_cast<double>(rand_gen.drand())));  // KK_DOUBLE: 1 - drand() can round to 0 in float
         cos_beta =  Kokkos::cos(psi_i)*Kokkos::cos(psi_f) +
           Kokkos::sin(psi_i)*Kokkos::sin(psi_f)*Kokkos::cos(phi_i - phi_f);
-        P = (1-eccen)/(1-eccen*cos_beta);
+        P = (1-eccen_kk)/(1-eccen_kk*cos_beta);
       }
 
       theta_f = Kokkos::acos(Kokkos::sqrt(Kokkos::cos(psi_f)));
@@ -307,8 +315,9 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
     if (trflag) {
       KK_FLOAT vxdelta,vydelta,vzdelta;
       if (tflag) {
-        vxdelta = vx; vydelta = vy; vzdelta = vz;
-        KK_FLOAT dot = vxdelta*norm[0] + vydelta*norm[1] + vzdelta*norm[2];
+        vxdelta = static_cast<KK_FLOAT>(vx); vydelta = static_cast<KK_FLOAT>(vy); vzdelta = static_cast<KK_FLOAT>(vz);
+        KK_FLOAT dot = vxdelta*static_cast<KK_FLOAT>(norm[0]) + vydelta*static_cast<KK_FLOAT>(norm[1]) +
+          vzdelta*static_cast<KK_FLOAT>(norm[2]);
 
         if (Kokkos::fabs(dot) > static_cast<KK_FLOAT>(0.001)) {
           dot /= vrm;
@@ -325,25 +334,32 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
 
       } else {
         KK_POS_FLOAT *x = p->x;
-        vxdelta = wy*(x[2]-pz) - wz*(x[1]-py);
-        vydelta = wz*(x[0]-px) - wx*(x[2]-pz);
-        vzdelta = wx*(x[1]-py) - wy*(x[0]-px);
-        KK_FLOAT dot = vxdelta*norm[0] + vydelta*norm[1] + vzdelta*norm[2];
-        vxdelta -= dot*norm[0];
-        vydelta -= dot*norm[1];
-        vzdelta -= dot*norm[2];
+        const KK_FLOAT wx_kk = static_cast<KK_FLOAT>(wx);
+        const KK_FLOAT wy_kk = static_cast<KK_FLOAT>(wy);
+        const KK_FLOAT wz_kk = static_cast<KK_FLOAT>(wz);
+        const KK_POS_FLOAT px_kk = static_cast<KK_POS_FLOAT>(px);
+        const KK_POS_FLOAT py_kk = static_cast<KK_POS_FLOAT>(py);
+        const KK_POS_FLOAT pz_kk = static_cast<KK_POS_FLOAT>(pz);
+        vxdelta = wy_kk*static_cast<KK_FLOAT>(x[2]-pz_kk) - wz_kk*static_cast<KK_FLOAT>(x[1]-py_kk);
+        vydelta = wz_kk*static_cast<KK_FLOAT>(x[0]-px_kk) - wx_kk*static_cast<KK_FLOAT>(x[2]-pz_kk);
+        vzdelta = wx_kk*static_cast<KK_FLOAT>(x[1]-py_kk) - wy_kk*static_cast<KK_FLOAT>(x[0]-px_kk);
+        KK_FLOAT dot = vxdelta*static_cast<KK_FLOAT>(norm[0]) + vydelta*static_cast<KK_FLOAT>(norm[1]) +
+          vzdelta*static_cast<KK_FLOAT>(norm[2]);
+        vxdelta -= dot*static_cast<KK_FLOAT>(norm[0]);
+        vydelta -= dot*static_cast<KK_FLOAT>(norm[1]);
+        vzdelta -= dot*static_cast<KK_FLOAT>(norm[2]);
       }
 
-      v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0] + vxdelta;
-      v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1] + vydelta;
-      v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2] + vzdelta;
+      v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0] + vxdelta;
+      v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1] + vydelta;
+      v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2] + vzdelta;
 
     // no translation or rotation
 
     } else {
-      v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-      v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-      v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+      v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+      v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+      v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
     }
 
     // rotational component
@@ -351,11 +367,11 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
     if (rotstyle == NONE || d_species[ispecies].rotdof < 2) p->erot = 0.0;
 
     else {
-      KK_FLOAT erot_mag = Kokkos::sqrt(p->erot*(1-acc_rot)/(boltz*twall));
+      KK_FLOAT erot_mag = Kokkos::sqrt(p->erot*(1-acc_rot_kk)/(boltz_kk*twall));
 
       KK_FLOAT r_rot,cos_theta_rot,A_rot,X_rot;
       if (d_species[ispecies].rotdof == 2) {
-        r_rot = Kokkos::sqrt(-acc_rot*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
+        r_rot = Kokkos::sqrt(-acc_rot_kk*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
         cos_theta_rot = Kokkos::cos(static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rand_gen.drand()));
       }
       else if (d_species[ispecies].rotdof > 2) {
@@ -364,11 +380,11 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
           X_rot = 4*static_cast<KK_FLOAT>(rand_gen.drand());
           A_rot = static_cast<KK_FLOAT>(2.71828182845904523536028747)*X_rot*X_rot*Kokkos::exp(-X_rot*X_rot);
         }
-        r_rot = Kokkos::sqrt(acc_rot)*X_rot;
+        r_rot = Kokkos::sqrt(acc_rot_kk)*X_rot;
         cos_theta_rot = 2*static_cast<KK_FLOAT>(rand_gen.drand()) - 1;
       }
 
-      p->erot = boltz * twall *
+      p->erot = boltz_kk * twall *
         (r_rot*r_rot + erot_mag*erot_mag + 2*r_rot*erot_mag*cos_theta_rot);
       }
 
@@ -384,24 +400,26 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
       // evib_star = random energy within the incident vibrational level,
       //   Boltzmann distributed at twall over [0,k*vibtemp)
 
-      KK_FLOAT evib_star =
-        -Kokkos::log(1 - rand_gen.drand() *
-             (1 - Kokkos::exp(-d_species[ispecies].vibtemp[0]/twall))) *
-        boltz * twall;
+      KK_FLOAT evib_star = static_cast<KK_FLOAT>(
+        -Kokkos::log(static_cast<double>(1.0) - static_cast<double>(rand_gen.drand()) *  // KK_DOUBLE: 1 - drand()
+             (static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand() can round in float
+              static_cast<double>(Kokkos::exp(-d_species[ispecies].vibtemp[0]/twall)))) *  // KK_DOUBLE: 1 - drand()
+        boltz * static_cast<double>(twall));  // KK_DOUBLE: 1 - drand() can round in float
       evib_val = p->evib + evib_star;
-      evib_mag = Kokkos::sqrt(evib_val*(1-acc_vib)/(boltz*twall));
-      r_vib = Kokkos::sqrt(-acc_vib*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
+      evib_mag = Kokkos::sqrt(evib_val*(1-acc_vib_kk)/(boltz_kk*twall));
+      r_vib = Kokkos::sqrt(-acc_vib_kk*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
       cos_theta_vib = Kokkos::cos(static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rand_gen.drand()));
-      evib_val = boltz * twall *
+      evib_val = boltz_kk * twall *
         (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
-      int ivib =  evib_val / (boltz*d_species[ispecies].vibtemp[0]);
-      p->evib = ivib * boltz * d_species[ispecies].vibtemp[0];
+      int ivib =  static_cast<double>(evib_val) /  // KK_DOUBLE: truncated to an integer level
+        (boltz*static_cast<double>(d_species[ispecies].vibtemp[0]));  // KK_DOUBLE: truncated to an integer level
+      p->evib = ivib * boltz_kk * d_species[ispecies].vibtemp[0];
     }
 
     else if (vibstyle == SMOOTH || vibdof >= 2) {
-      evib_mag = Kokkos::sqrt(p->evib*(1-acc_vib)/(boltz*twall));
+      evib_mag = Kokkos::sqrt(p->evib*(1-acc_vib_kk)/(boltz_kk*twall));
       if (vibdof == 2) {
-        r_vib = Kokkos::sqrt(-acc_vib*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
+        r_vib = Kokkos::sqrt(-acc_vib_kk*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
         cos_theta_vib = Kokkos::cos(static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rand_gen.drand()));
       } else if (vibdof > 2) {
         A_vib = 0;
@@ -409,11 +427,11 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
           X_vib = 4*static_cast<KK_FLOAT>(rand_gen.drand());
           A_vib = static_cast<KK_FLOAT>(2.71828182845904523536028747)*X_vib*X_vib*Kokkos::exp(-X_vib*X_vib);
         }
-        r_vib = Kokkos::sqrt(acc_vib)*X_vib;
+        r_vib = Kokkos::sqrt(acc_vib_kk)*X_vib;
         cos_theta_vib = 2*static_cast<KK_FLOAT>(rand_gen.drand()) - 1;
       }
 
-      p->evib = boltz * twall *
+      p->evib = boltz_kk * twall *
         (r_vib*r_vib + evib_mag*evib_mag + 2*r_vib*evib_mag*cos_theta_vib);
     }
 
