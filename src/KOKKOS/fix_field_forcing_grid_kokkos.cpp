@@ -185,11 +185,14 @@ void FixFieldForcingGridKokkos::operator()(TagFixFieldForcingGrid,
   // center point of grid cell
 
   const field_float xc = static_cast<field_float>(0.5) *
-    (static_cast<field_float>(d_cells[icell].lo[0]) + d_cells[icell].hi[0]);
+    (static_cast<field_float>(d_cells[icell].lo[0]) +
+     static_cast<field_float>(d_cells[icell].hi[0]));
   const field_float yc = static_cast<field_float>(0.5) *
-    (static_cast<field_float>(d_cells[icell].lo[1]) + d_cells[icell].hi[1]);
+    (static_cast<field_float>(d_cells[icell].lo[1]) +
+     static_cast<field_float>(d_cells[icell].hi[1]));
   const field_float zc = static_cast<field_float>(0.5) *
-    (static_cast<field_float>(d_cells[icell].lo[2]) + d_cells[icell].hi[2]);
+    (static_cast<field_float>(d_cells[icell].lo[2]) +
+     static_cast<field_float>(d_cells[icell].hi[2]));
 
   // k xyz c = convert grid center pt to (-PI,PI) within each periodic dim
 
