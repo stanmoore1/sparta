@@ -614,8 +614,8 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
 
   // move/migrate iterations
 
-  dt = update->dt;
-  for (int k = 0; k < 3; k++) kk_field[k] = field[k];
+  dt = static_cast<KK_POS_FLOAT>(update->dt);
+  for (int k = 0; k < 3; k++) kk_field[k] = static_cast<KK_FLOAT>(field[k]);
 
   // which global boundary faces the fast path may handle itself, see the OPT
   //   block in the move kernel below
@@ -1108,34 +1108,58 @@ int UpdateKokkos::optmove_bc(const KK_POS_FLOAT *xnew, KK_POS_FLOAT *xp, int &fl
 
   int exitbit = 0;
 
-  if (xp[0] < xlo) {
-    if (bcopt[XLO] == BCWRAP) xp[0] += Lx;
-    else if (bcopt[XLO] == BCMIRROR) { xp[0] = xlo + (xlo-xp[0]); flip |= 1; }
+  if (static_cast<double>(xp[0]) < xlo) {  // KK_DOUBLE: optmove box geometry
+    if (bcopt[XLO] == BCWRAP)
+      xp[0] = static_cast<KK_POS_FLOAT>(static_cast<double>(xp[0]) + Lx);  // KK_DOUBLE: optmove box geometry
+    else if (bcopt[XLO] == BCMIRROR) {
+      xp[0] = static_cast<KK_POS_FLOAT>(xlo + (xlo-static_cast<double>(xp[0])));  // KK_DOUBLE: optmove box geometry
+      flip |= 1;
+    }
     else if (bcopt[XLO] == BCEXIT) exitbit |= 1;
-  } else if (xp[0] >= xhi) {
-    if (bcopt[XHI] == BCWRAP) xp[0] -= Lx;
-    else if (bcopt[XHI] == BCMIRROR) { xp[0] = xhi - (xp[0]-xhi); flip |= 1|8; }
+  } else if (static_cast<double>(xp[0]) >= xhi) {  // KK_DOUBLE: optmove box geometry
+    if (bcopt[XHI] == BCWRAP)
+      xp[0] = static_cast<KK_POS_FLOAT>(static_cast<double>(xp[0]) - Lx);  // KK_DOUBLE: optmove box geometry
+    else if (bcopt[XHI] == BCMIRROR) {
+      xp[0] = static_cast<KK_POS_FLOAT>(xhi - (static_cast<double>(xp[0])-xhi));  // KK_DOUBLE: optmove box geometry
+      flip |= 1|8;
+    }
     else if (bcopt[XHI] == BCEXIT) exitbit |= 1;
   }
 
-  if (xp[1] < ylo) {
-    if (bcopt[YLO] == BCWRAP) xp[1] += Ly;
-    else if (bcopt[YLO] == BCMIRROR) { xp[1] = ylo + (ylo-xp[1]); flip |= 2; }
+  if (static_cast<double>(xp[1]) < ylo) {  // KK_DOUBLE: optmove box geometry
+    if (bcopt[YLO] == BCWRAP)
+      xp[1] = static_cast<KK_POS_FLOAT>(static_cast<double>(xp[1]) + Ly);  // KK_DOUBLE: optmove box geometry
+    else if (bcopt[YLO] == BCMIRROR) {
+      xp[1] = static_cast<KK_POS_FLOAT>(ylo + (ylo-static_cast<double>(xp[1])));  // KK_DOUBLE: optmove box geometry
+      flip |= 2;
+    }
     else if (bcopt[YLO] == BCEXIT) exitbit |= 2;
-  } else if (xp[1] >= yhi) {
-    if (bcopt[YHI] == BCWRAP) xp[1] -= Ly;
-    else if (bcopt[YHI] == BCMIRROR) { xp[1] = yhi - (xp[1]-yhi); flip |= 2|16; }
+  } else if (static_cast<double>(xp[1]) >= yhi) {  // KK_DOUBLE: optmove box geometry
+    if (bcopt[YHI] == BCWRAP)
+      xp[1] = static_cast<KK_POS_FLOAT>(static_cast<double>(xp[1]) - Ly);  // KK_DOUBLE: optmove box geometry
+    else if (bcopt[YHI] == BCMIRROR) {
+      xp[1] = static_cast<KK_POS_FLOAT>(yhi - (static_cast<double>(xp[1])-yhi));  // KK_DOUBLE: optmove box geometry
+      flip |= 2|16;
+    }
     else if (bcopt[YHI] == BCEXIT) exitbit |= 2;
   }
 
   if (DIM == 3) {
-    if (xp[2] < zlo) {
-      if (bcopt[ZLO] == BCWRAP) xp[2] += Lz;
-      else if (bcopt[ZLO] == BCMIRROR) { xp[2] = zlo + (zlo-xp[2]); flip |= 4; }
+    if (static_cast<double>(xp[2]) < zlo) {  // KK_DOUBLE: optmove box geometry
+      if (bcopt[ZLO] == BCWRAP)
+        xp[2] = static_cast<KK_POS_FLOAT>(static_cast<double>(xp[2]) + Lz);  // KK_DOUBLE: optmove box geometry
+      else if (bcopt[ZLO] == BCMIRROR) {
+        xp[2] = static_cast<KK_POS_FLOAT>(zlo + (zlo-static_cast<double>(xp[2])));  // KK_DOUBLE: optmove box geometry
+        flip |= 4;
+      }
       else if (bcopt[ZLO] == BCEXIT) exitbit |= 4;
-    } else if (xp[2] >= zhi) {
-      if (bcopt[ZHI] == BCWRAP) xp[2] -= Lz;
-      else if (bcopt[ZHI] == BCMIRROR) { xp[2] = zhi - (xp[2]-zhi); flip |= 4|32; }
+    } else if (static_cast<double>(xp[2]) >= zhi) {  // KK_DOUBLE: optmove box geometry
+      if (bcopt[ZHI] == BCWRAP)
+        xp[2] = static_cast<KK_POS_FLOAT>(static_cast<double>(xp[2]) - Lz);  // KK_DOUBLE: optmove box geometry
+      else if (bcopt[ZHI] == BCMIRROR) {
+        xp[2] = static_cast<KK_POS_FLOAT>(zhi - (static_cast<double>(xp[2])-zhi));  // KK_DOUBLE: optmove box geometry
+        flip |= 4|32;
+      }
       else if (bcopt[ZHI] == BCEXIT) exitbit |= 4;
     }
   }
@@ -1155,16 +1179,16 @@ int UpdateKokkos::optmove_bc(const KK_POS_FLOAT *xnew, KK_POS_FLOAT *xp, int &fl
 
   int exited = 0;
 
-  if (xp[0] < xlo || xp[0] >= xhi) {
+  if (static_cast<double>(xp[0]) < xlo || static_cast<double>(xp[0]) >= xhi) {  // KK_DOUBLE: optmove box geometry
     if (!(exitbit & 1)) return 0;
     exited = 1;
   }
-  if (xp[1] < ylo || xp[1] >= yhi) {
+  if (static_cast<double>(xp[1]) < ylo || static_cast<double>(xp[1]) >= yhi) {  // KK_DOUBLE: optmove box geometry
     if (!(exitbit & 2)) return 0;
     exited = 1;
   }
   if (DIM == 3)
-    if (xp[2] < zlo || xp[2] >= zhi) {
+    if (static_cast<double>(xp[2]) < zlo || static_cast<double>(xp[2]) >= zhi) {  // KK_DOUBLE: optmove box geometry
       if (!(exitbit & 4)) return 0;
       exited = 1;
     }
@@ -1200,10 +1224,10 @@ template < int DIM >
 KOKKOS_INLINE_FUNCTION
 int UpdateKokkos::optmove_cell(const KK_POS_FLOAT *xp) const
 {
-  const int ip = static_cast<int> ((xp[0] - xlo)/dx);
-  const int jp = static_cast<int> ((xp[1] - ylo)/dy);
+  const int ip = static_cast<int> ((static_cast<double>(xp[0]) - xlo)/dx);  // KK_DOUBLE: optmove box geometry
+  const int jp = static_cast<int> ((static_cast<double>(xp[1]) - ylo)/dy);  // KK_DOUBLE: optmove box geometry
   int kp = 0;
-  if (DIM == 3) kp = static_cast<int> ((xp[2] - zlo)/dz);
+  if (DIM == 3) kp = static_cast<int> ((static_cast<double>(xp[2]) - zlo)/dz);  // KK_DOUBLE: optmove box geometry
 
   // optmove_bc() has already put xp inside the box, but dx is a rounded
   //   quotient, so a position within an ulp of an upper face can still divide
@@ -1313,9 +1337,9 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
   if (DIM < 3) xnew[2] = 0.0;
   if (pflag == PKEEP) {
     dtremain = dt;
-    xnew[0] = x[0] + dtremain*v[0];
-    xnew[1] = x[1] + dtremain*v[1];
-    if (DIM != 2) xnew[2] = x[2] + dtremain*v[2];
+    xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+    xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+    if (DIM != 2) xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
     if (fstyle == CFIELD) {
       // DIM == 1 is the axisymmetric model, which the host treats as 2d here:
       //   Update::init() selects field2d on domain->dimension == 2, which is
@@ -1326,9 +1350,9 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
     else if (fstyle == GFIELD) field_per_grid(i,particle_i.icell,dtremain,xnew,v);
   } else if (pflag == PINSERT) {
     dtremain = particle_i.dtremain;
-    xnew[0] = x[0] + dtremain*v[0];
-    xnew[1] = x[1] + dtremain*v[1];
-    if (DIM != 2) xnew[2] = x[2] + dtremain*v[2];
+    xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+    xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+    if (DIM != 2) xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
     if (fstyle == CFIELD) {
       // DIM == 1 is the axisymmetric model, which the host treats as 2d here:
       //   Update::init() selects field2d on domain->dimension == 2, which is
@@ -1345,19 +1369,19 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
       particle_i.icell = icell;
     }
     dtremain = particle_i.dtremain;
-    xnew[0] = x[0] + dtremain*v[0];
-    xnew[1] = x[1] + dtremain*v[1];
-    if (DIM != 2) xnew[2] = x[2] + dtremain*v[2];
+    xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+    xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+    if (DIM != 2) xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
   } else if (pflag == PEXIT) {
     dtremain = particle_i.dtremain;
-    xnew[0] = x[0] + dtremain*v[0];
-    xnew[1] = x[1] + dtremain*v[1];
-    if (DIM != 2) xnew[2] = x[2] + dtremain*v[2];
+    xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+    xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+    if (DIM != 2) xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
   } else if (pflag >= PSURF) {
     dtremain = particle_i.dtremain;
-    xnew[0] = x[0] + dtremain*v[0];
-    xnew[1] = x[1] + dtremain*v[1];
-    if (DIM != 2) xnew[2] = x[2] + dtremain*v[2];
+    xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+    xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+    if (DIM != 2) xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
     if (pflag > PSURF) exclude = pflag - PSURF - 1;
   }
 
@@ -1626,7 +1650,7 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
         outface = YLO;
       } else if ((lo[1] > static_cast<KK_POS_FLOAT>(0.0) || x[1] > static_cast<KK_POS_FLOAT>(0.0)) && GeometryKokkos::
                  axi_horizontal_line(dtremain,x,v,lo[1],itmp,tc,tmp)) {
-        newfrac = tc/dtremain;
+        newfrac = static_cast<KK_POS_FLOAT>(tc/static_cast<GeometryKokkos::axi_float>(dtremain));
         if (newfrac < frac) {
           frac = newfrac;
           outface = YLO;
@@ -1641,7 +1665,7 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
         if (rnew >= hi[1]) {
           if (GeometryKokkos::
               axi_horizontal_line(dtremain,x,v,hi[1],itmp,tc,tmp)) {
-            newfrac = tc/dtremain;
+            newfrac = static_cast<KK_POS_FLOAT>(tc/static_cast<GeometryKokkos::axi_float>(dtremain));
             if (newfrac < frac) {
               frac = newfrac;
               outface = YHI;
@@ -1970,9 +1994,9 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
 
           // reset post-bounce xnew
 
-          xnew[0] = x[0] + dtremain*v[0];
-          xnew[1] = x[1] + dtremain*v[1];
-          if (DIM != 2) xnew[2] = x[2] + dtremain*v[2];
+          xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+          xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+          if (DIM != 2) xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
 
           exclude = minsurf;
           if (ATOMIC_REDUCTION == 1)
@@ -2102,9 +2126,9 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
     else if (outface == ZHI) x[2] = hi[2];
 
     if (DIM == 1) {
-      xnew[0] = x[0] + dtremain*v[0];
-      xnew[1] = x[1] + dtremain*v[1];
-      xnew[2] = x[2] + dtremain*v[2];
+      xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+      xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+      xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
     }
 
     // nflag = type of neighbor cell: child, parent, unknown, boundary
@@ -2170,7 +2194,7 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
       hi = d_cells[icell].hi;
       // boundary normal in KK position precision (Domain holds it in double)
       KK_POS_FLOAT bnorm[3];
-      for (int k = 0; k < 3; k++) bnorm[k] = domain_kk_copy.obj.norm[outface][k];
+      for (int k = 0; k < 3; k++) bnorm[k] = static_cast<KK_POS_FLOAT>(domain_kk_copy.obj.norm[outface][k]);
 
       if (domain_kk_copy.obj.bflag[outface] == SURFACE) {
         // treat global boundary as a surface
@@ -2188,9 +2212,9 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
         if (ipart) {
           KK_POS_FLOAT *x = ipart->x;
           KK_FLOAT *v = ipart->v;
-          xnew[0] = x[0] + dtremain*v[0];
-          xnew[1] = x[1] + dtremain*v[1];
-          if (domain_kk_copy.obj.dimension == 3) xnew[2] = x[2] + dtremain*v[2];
+          xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+          xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+          if (domain_kk_copy.obj.dimension == 3) xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
         }
         bflag = SURFACE;
       } else {
@@ -2213,9 +2237,9 @@ void UpdateKokkos::operator()(TagUpdateMove<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>
       }
 
       if (DIM == 1) {
-        xnew[0] = x[0] + dtremain*v[0];
-        xnew[1] = x[1] + dtremain*v[1];
-        xnew[2] = x[2] + dtremain*v[2];
+        xnew[0] = x[0] + dtremain*static_cast<KK_POS_FLOAT>(v[0]);
+        xnew[1] = x[1] + dtremain*static_cast<KK_POS_FLOAT>(v[1]);
+        xnew[2] = x[2] + dtremain*static_cast<KK_POS_FLOAT>(v[2]);
       }
 
       if (bflag == OUTFLOW) {

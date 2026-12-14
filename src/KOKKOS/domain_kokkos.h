@@ -63,28 +63,28 @@ class DomainKokkos : public Domain {
 
         switch (face) {
         case XLO:
-          x[0] = boxhi[0];
-          xnew[0] += xprd;
+          x[0] = static_cast<KK_POS_FLOAT>(boxhi[0]);
+          xnew[0] = static_cast<KK_POS_FLOAT>(static_cast<double>(xnew[0]) + xprd);  // KK_DOUBLE: periodic shift
           break;
         case XHI:
-          x[0] = boxlo[0];
-          xnew[0] -= xprd;
+          x[0] = static_cast<KK_POS_FLOAT>(boxlo[0]);
+          xnew[0] = static_cast<KK_POS_FLOAT>(static_cast<double>(xnew[0]) - xprd);  // KK_DOUBLE: periodic shift
           break;
         case YLO:
-          x[1] = boxhi[1];
-          xnew[1] += yprd;
+          x[1] = static_cast<KK_POS_FLOAT>(boxhi[1]);
+          xnew[1] = static_cast<KK_POS_FLOAT>(static_cast<double>(xnew[1]) + yprd);  // KK_DOUBLE: periodic shift
           break;
         case YHI:
-          x[1] = boxlo[1];
-          xnew[1] -= yprd;
+          x[1] = static_cast<KK_POS_FLOAT>(boxlo[1]);
+          xnew[1] = static_cast<KK_POS_FLOAT>(static_cast<double>(xnew[1]) - yprd);  // KK_DOUBLE: periodic shift
           break;
         case ZLO:
-          x[2] = boxhi[2];
-          xnew[2] += zprd;
+          x[2] = static_cast<KK_POS_FLOAT>(boxhi[2]);
+          xnew[2] = static_cast<KK_POS_FLOAT>(static_cast<double>(xnew[2]) + zprd);  // KK_DOUBLE: periodic shift
           break;
         case ZHI:
-          x[2] = boxlo[2];
-          xnew[2] -= zprd;
+          x[2] = static_cast<KK_POS_FLOAT>(boxlo[2]);
+          xnew[2] = static_cast<KK_POS_FLOAT>(static_cast<double>(xnew[2]) - zprd);  // KK_DOUBLE: periodic shift
           break;
         }
 
@@ -97,9 +97,9 @@ class DomainKokkos : public Domain {
         if constexpr (std::is_same_v<KK_POS_FLOAT,float>) {
           const int dim = face/2;
           if (face % 2 && xnew[dim] < static_cast<KK_POS_FLOAT>(boxlo[dim]))
-            xnew[dim] = boxlo[dim];
+            xnew[dim] = static_cast<KK_POS_FLOAT>(boxlo[dim]);
           else if (!(face % 2) && xnew[dim] > static_cast<KK_POS_FLOAT>(boxhi[dim]))
-            xnew[dim] = boxhi[dim];
+            xnew[dim] = static_cast<KK_POS_FLOAT>(boxhi[dim]);
         }
 
         return PERIODIC;
@@ -154,22 +154,22 @@ class DomainKokkos : public Domain {
   {
     switch (face) {
     case XLO:
-      x[0] = boxlo[0];
+      x[0] = static_cast<KK_POS_FLOAT>(boxlo[0]);
       break;
     case XHI:
-      x[0] = boxhi[0];
+      x[0] = static_cast<KK_POS_FLOAT>(boxhi[0]);
       break;
     case YLO:
-      x[1] = boxlo[1];
+      x[1] = static_cast<KK_POS_FLOAT>(boxlo[1]);
       break;
     case YHI:
-      x[1] = boxhi[1];
+      x[1] = static_cast<KK_POS_FLOAT>(boxhi[1]);
       break;
     case ZLO:
-      x[2] = boxlo[2];
+      x[2] = static_cast<KK_POS_FLOAT>(boxlo[2]);
       break;
     case ZHI:
-      x[2] = boxhi[2];
+      x[2] = static_cast<KK_POS_FLOAT>(boxhi[2]);
       break;
     }
   };

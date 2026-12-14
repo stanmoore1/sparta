@@ -80,7 +80,11 @@ class RegPlaneKokkos : public RegPlane, public KokkosBase {
   KOKKOS_INLINE_FUNCTION
   int k_inside(KK_POS_FLOAT x, KK_POS_FLOAT y, KK_POS_FLOAT z) const
   {
-    const KK_POS_FLOAT dot = (x-xp)*normal[0] + (y-yp)*normal[1] + (z-zp)*normal[2];
+    // the point and normal are double, as in the host Region
+    const double xd = static_cast<double>(x), yd = static_cast<double>(y);  // KK_DOUBLE: region parameters
+    const double zd = static_cast<double>(z);  // KK_DOUBLE: region parameters
+    const KK_POS_FLOAT dot =
+      static_cast<KK_POS_FLOAT>((xd-xp)*normal[0] + (yd-yp)*normal[1] + (zd-zp)*normal[2]);
 
     if (dot >= static_cast<KK_POS_FLOAT>(0.0)) return 1;
     return 0;

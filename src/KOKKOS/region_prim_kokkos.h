@@ -97,28 +97,38 @@ int region_prim_match_kk(const RegionPrimKK &p,
 {
   int inside = 0;
 
+  // the parameters are double, as in the host Region: compare in double
+  const double xd = static_cast<double>(x), yd = static_cast<double>(y);  // KK_DOUBLE: region parameters
+  const double zd = static_cast<double>(z);  // KK_DOUBLE: region parameters
+
   if (p.style == RKK_BLOCK) {
-    if (x >= p.a && x <= p.b && y >= p.c && y <= p.d && z >= p.e && z <= p.f)
+    if (xd >= p.a && xd <= p.b && yd >= p.c && yd <= p.d && zd >= p.e && zd <= p.f)
       inside = 1;
 
   } else if (p.style == RKK_CYLINDER) {
     KK_POS_FLOAT del1,del2;
-    if (p.axis == 0) { del1 = y - p.a; del2 = z - p.b; }
-    else if (p.axis == 1) { del1 = x - p.a; del2 = z - p.b; }
-    else { del1 = x - p.a; del2 = y - p.b; }
+    if (p.axis == 0) {
+      del1 = static_cast<KK_POS_FLOAT>(yd - p.a); del2 = static_cast<KK_POS_FLOAT>(zd - p.b);
+    } else if (p.axis == 1) {
+      del1 = static_cast<KK_POS_FLOAT>(xd - p.a); del2 = static_cast<KK_POS_FLOAT>(zd - p.b);
+    } else {
+      del1 = static_cast<KK_POS_FLOAT>(xd - p.a); del2 = static_cast<KK_POS_FLOAT>(yd - p.b);
+    }
     const KK_POS_FLOAT dist = Kokkos::sqrt(del1*del1 + del2*del2);
     const KK_POS_FLOAT along = (p.axis == 0) ? x : ((p.axis == 1) ? y : z);
-    if (dist <= p.c && along >= p.d && along <= p.e) inside = 1;
+    const double distd = static_cast<double>(dist), alongd = static_cast<double>(along);  // KK_DOUBLE: region parameters
+    if (distd <= p.c && alongd >= p.d && alongd <= p.e) inside = 1;
 
   } else if (p.style == RKK_PLANE) {
-    const KK_POS_FLOAT dot = (x-p.a)*p.n0 + (y-p.b)*p.n1 + (z-p.c)*p.n2;
+    const KK_POS_FLOAT dot = static_cast<KK_POS_FLOAT>((xd-p.a)*p.n0 + (yd-p.b)*p.n1 + (zd-p.c)*p.n2);
     if (dot >= static_cast<KK_POS_FLOAT>(0.0)) inside = 1;
 
   } else {   // RKK_SPHERE
-    const KK_POS_FLOAT delx = x - p.a;
-    const KK_POS_FLOAT dely = y - p.b;
-    const KK_POS_FLOAT delz = z - p.c;
-    if (Kokkos::sqrt(delx*delx + dely*dely + delz*delz) <= p.d) inside = 1;
+    const KK_POS_FLOAT delx = static_cast<KK_POS_FLOAT>(xd - p.a);
+    const KK_POS_FLOAT dely = static_cast<KK_POS_FLOAT>(yd - p.b);
+    const KK_POS_FLOAT delz = static_cast<KK_POS_FLOAT>(zd - p.c);
+    if (static_cast<double>(Kokkos::sqrt(delx*delx + dely*dely + delz*delz)) <= p.d)  // KK_DOUBLE: radius
+      inside = 1;
   }
 
   return !(inside ^ p.interior);

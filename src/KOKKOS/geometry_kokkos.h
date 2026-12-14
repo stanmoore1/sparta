@@ -55,7 +55,7 @@ KK_POS_FLOAT epssq(const KK_POS_FLOAT *edge, const KK_POS_FLOAT *v0)
     KK_POS_FLOAT scale = len;
     for (int i = 0; i < 3; i++) scale = MAX(scale,Kokkos::fabs(v0[i]));
     return static_cast<KK_POS_FLOAT>(1.0e-6) * len * scale;
-  } else return EPSSQ;
+  } else return static_cast<KK_POS_FLOAT>(static_cast<double>(EPSSQ));  // KK_DOUBLE: double tolerance
 }
 
 /* ----------------------------------------------------------------------
@@ -185,7 +185,10 @@ KOKKOS_INLINE_FUNCTION
 bool axi_horizontal_line(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
                          KK_POS_FLOAT yhoriz, int &nc, axi_float &t1, axi_float &t2)
 {
-  const axi_float x1 = x[1], vy = v[1], vz = v[2], yh = yhoriz;
+  const axi_float x1 = static_cast<axi_float>(x[1]), yh = static_cast<axi_float>(yhoriz);
+  const axi_float vy = static_cast<axi_float>(v[1]), vz = static_cast<axi_float>(v[2]);
+  const axi_float tdelta_a = static_cast<axi_float>(tdelta);
+  const axi_float epstime_a = static_cast<axi_float>(EPSTIME);
   axi_float a = vy*vy + vz*vz;
   if (a == static_cast<axi_float>(0.0)) return false;
   axi_float b = -vy*x1;
@@ -224,17 +227,17 @@ bool axi_horizontal_line(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
   //   can cause t1 or t2 to be EPSTIME greater than tdelta and miss collision
   // force a collision in this special case by setting t1/t2 = tdelta
 
-  if (t1 > tdelta && (t1-tdelta) < EPSTIME && tdelta > static_cast<KK_POS_FLOAT>(0.0))
-    t1 = tdelta;
-  else if (t2 > tdelta && (t2-tdelta) < EPSTIME && tdelta > static_cast<KK_POS_FLOAT>(0.0))
-    t2 = tdelta;
+  if (t1 > tdelta_a && (t1-tdelta_a) < epstime_a && tdelta > static_cast<KK_POS_FLOAT>(0.0))
+    t1 = tdelta_a;
+  else if (t2 > tdelta_a && (t2-tdelta_a) < epstime_a && tdelta > static_cast<KK_POS_FLOAT>(0.0))
+    t2 = tdelta_a;
 
   // require first collision time >= 0.0 and <= tdelta
 
-  if (t1 < 0.0 || t1 > tdelta) {
+  if (t1 < 0.0 || t1 > tdelta_a) {
     if (nc == 1) return false;
     t1 = t2;
-    if (t1 < 0.0 || t1 > tdelta) return false;
+    if (t1 < 0.0 || t1 > tdelta_a) return false;
     nc = 1;
   }
 
@@ -273,17 +276,19 @@ bool axi_line_intersect(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
 
   int nc;
   axi_float t1,t2;
+  const axi_float tdelta_a = static_cast<axi_float>(tdelta);
+  const axi_float epstime_a = static_cast<axi_float>(EPSTIME);
 
   // vertical line segment
   // no collision if starting on surface
 
   if (v1[0] == v2[0]) {
     nc = 1;
-    if (outface == 0 && v1[0] == lo[0]) t1 = tdelta;
-    else if (outface == 1 && v1[0] == hi[0]) t1 = tdelta;
+    if (outface == 0 && v1[0] == lo[0]) t1 = tdelta_a;
+    else if (outface == 1 && v1[0] == hi[0]) t1 = tdelta_a;
     else {
-      if (v[0] == static_cast<KK_POS_FLOAT>(0.0)) return false;
-      t1 = (static_cast<axi_float>(v1[0]) - x[0]) / v[0];
+      if (static_cast<KK_POS_FLOAT>(v[0]) == static_cast<KK_POS_FLOAT>(0.0)) return false;
+      t1 = (static_cast<axi_float>(v1[0]) - static_cast<axi_float>(x[0])) / static_cast<axi_float>(v[0]);
       if (selfflag && t1 == 0.0) return false;
     }
 
@@ -293,10 +298,10 @@ bool axi_line_intersect(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
   } else if (v1[1] == v2[1]) {
     if (outface == 2 && v1[1] == lo[1]) {
       nc = 1;
-      t1 = tdelta;
+      t1 = tdelta_a;
     } else if (outface == 3 && v1[1] == hi[1]) {
       nc = 1;
-      t1 = tdelta;
+      t1 = tdelta_a;
     } else {
       if (!axi_horizontal_line(tdelta,x,v,v1[1],nc,t1,t2)) return false;
     }
@@ -304,12 +309,14 @@ bool axi_line_intersect(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
   // general line segment
 
   } else {
-    const axi_float x0 = x[0], x1 = x[1], vx = v[0], vy = v[1], vz = v[2];
-    axi_float x21 = static_cast<axi_float>(v2[0]) - v1[0];
-    axi_float y21 = static_cast<axi_float>(v2[1]) - v1[1];
+    const axi_float x0 = static_cast<axi_float>(x[0]), x1 = static_cast<axi_float>(x[1]);
+    const axi_float vx = static_cast<axi_float>(v[0]);
+    const axi_float vy = static_cast<axi_float>(v[1]), vz = static_cast<axi_float>(v[2]);
+    axi_float x21 = static_cast<axi_float>(v2[0]) - static_cast<axi_float>(v1[0]);
+    axi_float y21 = static_cast<axi_float>(v2[1]) - static_cast<axi_float>(v1[1]);
     axi_float x21sq = x21*x21;
     axi_float y21sq = y21*y21;
-    axi_float dconst = x21*v1[1] - y21*v1[0];
+    axi_float dconst = x21*static_cast<axi_float>(v1[1]) - y21*static_cast<axi_float>(v1[0]);
 
     axi_float a = x21sq*(vy*vy + vz*vz) - y21sq*vx*vx;
     axi_float b = x21sq*x1*vy - y21sq*x0*vx - y21*vx*dconst;
@@ -366,12 +373,12 @@ bool axi_line_intersect(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
     //   can cause t1 to be EPSTIME greater than tdelta and miss collision
     // force a collision in this special case by setting t1 = tdelta
 
-    if (t1 > tdelta && (t1-tdelta) < EPSTIME && tdelta > static_cast<KK_POS_FLOAT>(0.0))
-      t1 = tdelta;
+    if (t1 > tdelta_a && (t1-tdelta_a) < epstime_a && tdelta > static_cast<KK_POS_FLOAT>(0.0))
+      t1 = tdelta_a;
 
     // test for collision time >= 0.0 and <= tdelta
 
-    if (t1 > tdelta) return false;
+    if (t1 > tdelta_a) return false;
     if (t1 < 0.0) {
       if (nc == 1) return false;
       t1 = t2;
@@ -399,21 +406,22 @@ bool axi_line_intersect(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
     // set xc[0,1] and vc[1,2] to values in axisymmetric plane
     // if vertical or horizontal surf, insure xc is on it
 
-    xc[0] = x[0] + t1*v[0];
+    xc[0] = static_cast<KK_POS_FLOAT>(static_cast<axi_float>(x[0]) + t1*static_cast<axi_float>(v[0]));
     if (v1[0] == v2[0]) xc[0] = v1[0];
-    const axi_float ynew = x[1] + t1*v[1];
-    const axi_float znew = x[2] + t1*v[2];
+    const axi_float ynew = static_cast<axi_float>(x[1]) + t1*static_cast<axi_float>(v[1]);
+    const axi_float znew = static_cast<axi_float>(x[2]) + t1*static_cast<axi_float>(v[2]);
     axi_float rc = Kokkos::sqrt(ynew*ynew + znew*znew);
-    if (v1[1] == v2[1]) rc = v1[1];
-    xc[1] = rc;
+    if (v1[1] == v2[1]) rc = static_cast<axi_float>(v1[1]);
+    xc[1] = static_cast<KK_POS_FLOAT>(rc);
     xc[2] = 0.0;
 
     vc[0] = v[0];
     if (rc > static_cast<axi_float>(0.0)) {
       const axi_float rn = ynew / rc;
       const axi_float wn = znew / rc;
-      vc[1] = v[1]*rn + v[2]*wn;
-      vc[2] = -v[1]*wn + v[2]*rn;
+      const axi_float vy = static_cast<axi_float>(v[1]), vz = static_cast<axi_float>(v[2]);
+      vc[1] = static_cast<KK_FLOAT>(vy*rn + vz*wn);
+      vc[2] = static_cast<KK_FLOAT>(-vy*wn + vz*rn);
     } else {
       vc[1] = v[1];
       vc[2] = v[2];
@@ -468,7 +476,7 @@ bool axi_line_intersect(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
   if (dot < static_cast<KK_POS_FLOAT>(0.0)) side = OUTSIDE;
   else side = INSIDE;
 
-  param = t1/tdelta;
+  param = static_cast<KK_POS_FLOAT>(t1/tdelta_a);
   return true;
 };
 

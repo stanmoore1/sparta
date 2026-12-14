@@ -79,7 +79,10 @@ class RegBlockKokkos : public RegBlock, public KokkosBase {
   KOKKOS_INLINE_FUNCTION
   int k_inside(KK_POS_FLOAT x, KK_POS_FLOAT y, KK_POS_FLOAT z) const
   {
-    if (x >= xlo && x <= xhi && y >= ylo && y <= yhi && z >= zlo && z <= zhi)
+    // the bounds are double, as in the host Region: compare in double
+    const double xd = static_cast<double>(x), yd = static_cast<double>(y);  // KK_DOUBLE: region parameters
+    const double zd = static_cast<double>(z);  // KK_DOUBLE: region parameters
+    if (xd >= xlo && xd <= xhi && yd >= ylo && yd <= yhi && zd >= zlo && zd <= zhi)
       return 1;
     return 0;
   }
