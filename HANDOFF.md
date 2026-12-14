@@ -24,7 +24,7 @@ Work branch `claude/intelligent-sagan-dwvbb5`, [PR #45](https://github.com/stanm
 Verified after the merge, Serial backend:
 - `kk_prec_audit.py` (0 problems), the converter is idempotent, `gen_kk_structs.py --check`, and `make check` (style) in `src/`;
 - mixed and single: build with no errors, promotions within the allowlist, `KokkosTransformView`, the 18 CI examples vs the gold logs (stats), the conservation and seed test, and the 13 feature tests;
-- double: pending (build and tests running).
+- double: build, `KokkosTransformView`, the CI examples, the conservation and seed test (momentum and energy to ~1e-14), and the feature tests.
 
 ## Verification still to repeat after the merge
 
