@@ -148,10 +148,10 @@ void ComputeThermalGridKokkos::operator()(TagComputeThermalGrid_compute_per_grid
 
   a_tally(icell,k++) += static_cast<KK_ACC_FLOAT>(1.0);
   a_tally(icell,k++) += mass;
-  a_tally(icell,k++) += mass*v[0];
-  a_tally(icell,k++) += mass*v[1];
-  a_tally(icell,k++) += mass*v[2];
-  a_tally(icell,k++) += mass * (v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+  a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0]);
+  a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1]);
+  a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2]);
+  a_tally(icell,k++) += mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
 }
 
 KOKKOS_INLINE_FUNCTION
@@ -181,10 +181,10 @@ void ComputeThermalGridKokkos::operator()(TagComputeThermalGrid_compute_per_grid
 
     d_tally(icell,k++) += static_cast<KK_ACC_FLOAT>(1.0);
     d_tally(icell,k++) += mass;
-    d_tally(icell,k++) += mass*v[0];
-    d_tally(icell,k++) += mass*v[1];
-    d_tally(icell,k++) += mass*v[2];
-    d_tally(icell,k++) += mass * (v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0]);
+    d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1]);
+    d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2]);
+    d_tally(icell,k++) += mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
   }
 }
 

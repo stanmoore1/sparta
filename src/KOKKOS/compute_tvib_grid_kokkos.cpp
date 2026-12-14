@@ -186,7 +186,7 @@ void ComputeTvibGridKokkos::operator()(TagComputeTvibGrid_compute_per_grid_atomi
 
   if (modeflag == 0) {
     const int j = d_s2t[ispecies];
-    a_tally(icell,j) += d_particles[i].evib;
+    a_tally(icell,j) += static_cast<KK_ACC_FLOAT>(d_particles[i].evib);
     a_tally(icell,j+1) += static_cast<KK_ACC_FLOAT>(1.0);
   } else if (modeflag >= 1) {
     const auto &d_vibmode = k_eiarray.view_device()[d_ewhich[index_vibmode]].k_view.view_device();
@@ -198,7 +198,8 @@ void ComputeTvibGridKokkos::operator()(TagComputeTvibGrid_compute_per_grid_atomi
       const int j = d_s2t_mode(ispecies,imode);
       if (nmode > 1) a_tally(icell,j) += d_vibmode(i,imode);
       else a_tally(icell,j) +=
-             d_particles[i].evib / (boltz*d_species[ispecies].vibtemp[0]);
+             static_cast<KK_ACC_FLOAT>(d_particles[i].evib) /
+               (boltz*static_cast<KK_ACC_FLOAT>(d_species[ispecies].vibtemp[0]));
       a_tally(icell,j+1) += static_cast<KK_ACC_FLOAT>(1.0);
     }
   }
@@ -219,7 +220,7 @@ void ComputeTvibGridKokkos::operator()(TagComputeTvibGrid_compute_per_grid, cons
 
     if (modeflag == 0) {
       const int j = d_s2t[ispecies];
-      d_tally(icell,j) += d_particles[i].evib;
+      d_tally(icell,j) += static_cast<KK_ACC_FLOAT>(d_particles[i].evib);
       d_tally(icell,j+1) += static_cast<KK_ACC_FLOAT>(1.0);
     } else if (modeflag >= 1) {
       const auto &d_vibmode = k_eiarray.view_device()[d_ewhich[index_vibmode]].k_view.view_device();
@@ -231,7 +232,8 @@ void ComputeTvibGridKokkos::operator()(TagComputeTvibGrid_compute_per_grid, cons
         const int j = d_s2t_mode(ispecies,imode);
         if (nmode > 1) d_tally(icell,j) += d_vibmode(i,imode);
         else d_tally(icell,j) +=
-               d_particles[i].evib / (boltz*d_species[ispecies].vibtemp[0]);
+               static_cast<KK_ACC_FLOAT>(d_particles[i].evib) /
+                 (boltz*static_cast<KK_ACC_FLOAT>(d_species[ispecies].vibtemp[0]));
         d_tally(icell,j+1) += static_cast<KK_ACC_FLOAT>(1.0);
       }
     }
@@ -341,7 +343,7 @@ void ComputeTvibGridKokkos::operator()(TagComputeTvibGrid_post_process_grid, con
 
     for (int isp = 0; isp < nsp; ++isp) {
       const int ispecies = d_groupspecies(index,isp);
-      const KK_ACC_FLOAT theta = d_species[ispecies].vibtemp[0];
+      const KK_ACC_FLOAT theta = static_cast<KK_ACC_FLOAT>(d_species[ispecies].vibtemp[0]);
       KK_ACC_FLOAT tsp = 0.0;
       if (theta != static_cast<KK_ACC_FLOAT>(0.0) && d_etally(icell,cnt) != static_cast<KK_ACC_FLOAT>(0.0)) {
         const KK_ACC_FLOAT ibar = d_etally(icell,evb) / (d_etally(icell,cnt) * boltz * theta);
@@ -366,7 +368,7 @@ void ComputeTvibGridKokkos::operator()(TagComputeTvibGrid_post_process_grid, con
     for (int isp = 0; isp < nsp; isp++) {
       const int ispecies = d_groupspecies(index,isp);
       for (int imode = 0; imode < maxmode; imode++) {
-        const KK_ACC_FLOAT theta = d_species[ispecies].vibtemp[imode];
+        const KK_ACC_FLOAT theta = static_cast<KK_ACC_FLOAT>(d_species[ispecies].vibtemp[imode]);
         KK_ACC_FLOAT tsp = 0.0;
         if (theta != static_cast<KK_ACC_FLOAT>(0.0) && d_etally(icell,cnt) != static_cast<KK_ACC_FLOAT>(0.0)) {
           const KK_ACC_FLOAT ibar = d_etally(icell,evb) / d_etally(icell,cnt);
@@ -391,7 +393,7 @@ void ComputeTvibGridKokkos::operator()(TagComputeTvibGrid_post_process_grid, con
 
     for (int isp = 0; isp < nsp; isp++) {
       const int ispecies = d_groupspecies(index/maxmode,isp);
-      const KK_ACC_FLOAT theta = d_species[ispecies].vibtemp[imode];
+      const KK_ACC_FLOAT theta = static_cast<KK_ACC_FLOAT>(d_species[ispecies].vibtemp[imode]);
       KK_ACC_FLOAT tsp = 0.0;
       if (theta != static_cast<KK_ACC_FLOAT>(0.0) && d_etally(icell,cnt) != static_cast<KK_ACC_FLOAT>(0.0)) {
         const KK_ACC_FLOAT ibar = d_etally(icell,evb) / d_etally(icell,cnt);
