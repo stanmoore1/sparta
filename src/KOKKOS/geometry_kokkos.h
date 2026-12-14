@@ -316,8 +316,14 @@ bool axi_line_intersect(KK_POS_FLOAT tdelta, KK_POS_FLOAT *x, KK_FLOAT *v,
     axi_float c = x21sq*x1*x1 - y21sq*x0*x0 -
       static_cast<axi_float>(2.0)*y21*x0*dconst - dconst*dconst;
 
+    // a = 0.0: equation is linear with a single root
+    // if selfflag, particle starts on the line and that root is the
+    //   self-crossing at time = 0.0, which the nc == 2 test below cannot
+    //   discard, so there is no collision
+
     if (a == static_cast<axi_float>(0.0)) {
       if (b == static_cast<axi_float>(0.0)) return false;
+      if (selfflag) return false;
       nc = 1;
       t1 = t2 = -static_cast<axi_float>(0.5) * c / b;
     } else {
@@ -1130,11 +1136,11 @@ int point_in_tri(KK_POS_FLOAT *x, KK_POS_FLOAT *p1, KK_POS_FLOAT *p2, KK_POS_FLO
 
   // if (pt - vertex) dotted into tri edge normal < 0, then outside tri
 
-  MathExtraKokkos::sub3(p1,x,diff);
+  MathExtraKokkos::sub3(x,p1,diff);
   if (MathExtraKokkos::dot3(diff,enorm1) < static_cast<KK_POS_FLOAT>(0.0)) return 0;
-  MathExtraKokkos::sub3(p2,x,diff);
+  MathExtraKokkos::sub3(x,p2,diff);
   if (MathExtraKokkos::dot3(diff,enorm2) < static_cast<KK_POS_FLOAT>(0.0)) return 0;
-  MathExtraKokkos::sub3(p3,x,diff);
+  MathExtraKokkos::sub3(x,p3,diff);
   if (MathExtraKokkos::dot3(diff,enorm3) < static_cast<KK_POS_FLOAT>(0.0)) return 0;
   return 1;
 };

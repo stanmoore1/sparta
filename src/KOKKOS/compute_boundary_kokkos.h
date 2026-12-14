@@ -61,6 +61,10 @@ void boundary_tally_kk(KK_POS_FLOAT dtremain,
                        OnePartKK *jp,
                        const KK_POS_FLOAT* norm) const
 {
+  // skip if no original particle, e.g. on-surf reaction by SurfReactAdsorb
+
+  if (!iorig) return;
+
   // skip if species not in mixture group
 
   int origspecies = iorig->ispecies;
@@ -265,7 +269,7 @@ void boundary_tally_kk(KK_POS_FLOAT dtremain,
 
 
  private:
-  int mvv2e;
+  double mvv2e;
   DAT::t_int_1d d_which;
 
   DAT::ttransform_kkacc_2d_lr k_myarray; // local accumulator array

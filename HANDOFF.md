@@ -12,7 +12,7 @@ Work branch `claude/intelligent-sagan-dwvbb5`, [PR #45](https://github.com/stanm
 
    Port this branch's doc changes into:
    - `doc/src/Section_accelerate.rst`:
-     - the KOKKOS "Precision" section, which replaces "Currently, there are no precision options…" (around line 873 on master);
+     - the KOKKOS "Precision" section, which replaces "Currently, there are no precision options..." (around line 873 on master);
      - its "Restrictions";
      - the CPU comm NOTE, which now gives the real defaults instead of recommending "classic".
    - `doc/src/Section_start.rst`: the mixed precision CUDA build example, and `-h` reporting the KOKKOS precision.

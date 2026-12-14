@@ -41,8 +41,9 @@ class ReactTCEQKKokkos : public ReactBirdKokkos {
 /* ----------------------------------------------------------------------
    hybrid TCE/QK reaction attempt, device version
    mirrors ReactTCEQK::attempt(): per reaction, ARRHENIUS style uses the simple
-   TCE probability, QUANTUM style uses the QK model; each evaluated reaction
-   draws its own random number (matching the host RNG order)
+   TCE probability, QUANTUM style uses the QK model; the ARRHENIUS reactions
+   share one random number and a cumulative probability (as ReactTCEQK::attempt()
+   does), each QUANTUM reaction draws its own random number
 ------------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
@@ -64,6 +65,11 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
 
   rand_type rand_gen = rand_pool.get_state();
 
+  // single random number and cumulative probability of the TCE reactions
+
+  double tce_prob = 0.0;                              // KK_DOUBLE: cumulative probability selects a reaction
+  const double tce_random_prob = rand_gen.drand();    // KK_DOUBLE: selects a reaction, can round to 1 in float
+
   for (int i = 0; i < n; i++) {
     OneReactionKokkos *r = &d_rlist[d_list[i]];
 
@@ -72,18 +78,25 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
     // top-level energetic-possibility screen (uses total energy)
 
     KK_FLOAT ecc = pre_etotal;
-    if (ecc - r->d_coeff[1] <= static_cast<KK_FLOAT>(0.0)) continue;
+    if (r->d_coeff[1] > -r->d_coeff[4]) {
+      if (ecc - r->d_coeff[1] <= static_cast<KK_FLOAT>(0.0)) continue;
+    } else {
+      if (ecc + r->d_coeff[4] <= static_cast<KK_FLOAT>(0.0)) continue;
+    }
 
     int fired = 0;
 
-    // per-reaction probability + its own random draw (helper semantics)
+    // QK reactions draw their own random number
 
-    const KK_FLOAT random_prob = static_cast<KK_FLOAT>(rand_gen.drand());
+    const KK_FLOAT random_prob = (r->style == ARRHENIUS) ? static_cast<KK_FLOAT>(0.0) :
+      static_cast<KK_FLOAT>(rand_gen.drand());
 
     KK_FLOAT react_prob = 0.0;
     KK_FLOAT ecc2 = pre_etrans;
     if (pre_ave_rotdof > static_cast<KK_FLOAT>(0.1)) ecc2 += pre_erot*r->d_coeff[0]/pre_ave_rotdof;
-    const KK_FLOAT e_excess = ecc2 - r->d_coeff[1];
+    KK_FLOAT e_excess;
+    if (r->d_coeff[1] > -r->d_coeff[4]) e_excess = ecc2 - r->d_coeff[1];
+    else e_excess = ecc2 + r->d_coeff[4];
 
     if (e_excess > static_cast<KK_FLOAT>(0.0)) {
       if (r->style == ARRHENIUS) {                 // attempt_tce
@@ -94,7 +107,7 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
             const double z = r->d_coeff[0];      // KK_DOUBLE: reaction coefficients are double
             const double eta = r->d_coeff[3];    // KK_DOUBLE: reaction coefficients are double
             const double omega = r->d_coeff[5];  // KK_DOUBLE: reaction coefficients are double
-            react_prob += r->d_coeff[2] *
+            tce_prob += r->d_coeff[2] *
               Kokkos::tgamma(z+static_cast<KK_FLOAT>(2.5)-omega) / MAX(static_cast<KK_FLOAT>(1.0e-6),Kokkos::tgamma(z+eta+static_cast<KK_FLOAT>(1.5))) *
               Kokkos::pow(ecc2-r->d_coeff[1],eta-static_cast<KK_FLOAT>(1.0)+omega) *
               Kokkos::pow(static_cast<KK_FLOAT>(1.0)-r->d_coeff[1]/ecc2,z+static_cast<KK_FLOAT>(1.5)-omega);
@@ -104,61 +117,82 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
           Kokkos::abort("ReactTCEQKKokkos: Unknown outcome in reaction\n");
           break;
         }
-        if (react_prob > random_prob) fired = 1;
+        if (tce_prob > tce_random_prob) fired = 1;
 
       } else {                                     // attempt_qk
-        const KK_FLOAT inverse_kT = static_cast<KK_FLOAT>(1.0) / (boltz * d_species[isp].vibtemp[0]);
+
+        // QK model uses vibrational state of the molecule
+        // use R1 (dissociating species) if it vibrates, else the other reactant
+        // R1 may be either I or J since reaction list includes both orders
+        // if neither vibrates, no reaction (mirrors ReactTCEQK::attempt_qk())
+
+        OnePartKK *mp = ip;
+        OnePartKK *op = jp;
+        if (ip->ispecies != r->d_reactants[0]) {
+          mp = jp;
+          op = ip;
+        }
+        if (d_species[mp->ispecies].vibtemp[0] <= static_cast<KK_FLOAT>(0.0)) mp = op;
+        const int msp = mp->ispecies;
+        const KK_FLOAT inverse_kT = (d_species[msp].vibtemp[0] > static_cast<KK_FLOAT>(0.0)) ?
+          static_cast<KK_FLOAT>(1.0) / (boltz * d_species[msp].vibtemp[0]) : static_cast<KK_FLOAT>(0.0);
         int iv = 0,ilevel,maxlev,limlev;
         KK_FLOAT eccq;
-        switch (r->type) {
-        case DISSOCIATION:
-          {
-            eccq = pre_etrans + ip->evib;
-            maxlev = static_cast<int> (eccq * inverse_kT);
-            limlev = static_cast<int> (Kokkos::fabs(r->d_coeff[1]) * inverse_kT);
-            if (maxlev > limlev) react_prob = 1.0;
-            break;
-          }
-        case EXCHANGE:
-          {
-            if (r->d_coeff[4] < 0.0 && d_species[isp].rotdof > 0) {
-              eccq = pre_etrans + ip->evib;
+        if (d_species[msp].vibtemp[0] > static_cast<KK_FLOAT>(0.0)) {
+          switch (r->type) {
+          case DISSOCIATION:
+            {
+              eccq = pre_etrans + mp->evib;
               maxlev = static_cast<int> (eccq * inverse_kT);
-              if (eccq > r->d_coeff[1]) {
-                // sample into a local prob, not react_prob: react_prob feeds
-                //   the "fired" test below, and a rejected draw must not leave
-                //   a fractional value in it.  Mirrors ReactTCEQK::attempt()
+              limlev = static_cast<int> (Kokkos::fabs(r->d_coeff[1]) * inverse_kT);
+              if (maxlev > limlev) react_prob = 1.0;
+              break;
+            }
+          case EXCHANGE:
+            {
+              if (r->d_coeff[4] < 0.0 && d_species[msp].rotdof > 0) {
+                eccq = pre_etrans + mp->evib;
+                maxlev = static_cast<int> (eccq * inverse_kT);
+                if (eccq > r->d_coeff[1]) {
+                  // sample into a local prob, not react_prob: react_prob feeds
+                  //   the "fired" test below, and a rejected draw must not leave
+                  //   a fractional value in it.  Mirrors ReactTCEQK::attempt()
+                  KK_FLOAT prob = 0.0;
+                  do {
+                    iv = static_cast<int> (rand_gen.drand()*(maxlev+0.99999999));
+                    KK_FLOAT evib = static_cast<KK_FLOAT> (iv / inverse_kT);
+                    if (evib < eccq) prob = Kokkos::pow(static_cast<KK_FLOAT>(1.0)-evib/eccq,static_cast<KK_FLOAT>(1.5)-omega);
+                    else prob = 0.0;
+                  } while (static_cast<KK_FLOAT>(rand_gen.drand()) > prob);
+                  ilevel = static_cast<int> (Kokkos::fabs(r->d_coeff[4]) * inverse_kT);
+                  if (iv >= ilevel) react_prob = 1.0;
+                }
+              } else if (r->d_coeff[4] > 0.0 && d_species[msp].rotdof > 0) {
+                eccq = pre_etrans + mp->evib;
+                int mspec = r->d_products[0];
+                if (d_species[mspec].rotdof < 2.0) mspec = r->d_products[1];
+                eccq += r->d_coeff[4];
+
+                // trial levels are on the vibrational ladder of the product
+
+                if (d_species[mspec].vibtemp[0] <= static_cast<KK_FLOAT>(0.0)) continue;
+                maxlev = static_cast<int> (eccq / (boltz*d_species[mspec].vibtemp[0]));
                 KK_FLOAT prob = 0.0;
                 do {
-                  iv = static_cast<int> (rand_gen.drand()*(maxlev+0.99999999));
-                  KK_FLOAT evib = static_cast<KK_FLOAT> (iv / inverse_kT);
-                  if (evib < eccq) prob = Kokkos::pow(static_cast<KK_FLOAT>(1.0)-evib/eccq,static_cast<KK_FLOAT>(1.5)-omega);
+                  iv = rand_gen.drand()*(maxlev+0.99999999);
+                  KK_FLOAT evib = static_cast<KK_FLOAT> (iv * boltz*d_species[mspec].vibtemp[0]);
+                  if (evib < eccq) prob = Kokkos::pow(static_cast<KK_FLOAT>(1.0)-evib/eccq,static_cast<KK_FLOAT>(1.5) - r->d_coeff[6]);
                   else prob = 0.0;
-                } while (static_cast<KK_FLOAT>(rand_gen.drand()) < prob);
-                ilevel = static_cast<int> (Kokkos::fabs(r->d_coeff[4]) * inverse_kT);
+                } while (static_cast<KK_FLOAT>(rand_gen.drand()) > prob);
+                ilevel = static_cast<int> (Kokkos::fabs(r->d_coeff[4]/boltz/d_species[mspec].vibtemp[0]));
                 if (iv >= ilevel) react_prob = 1.0;
               }
-            } else if (r->d_coeff[4] > 0.0 && d_species[isp].rotdof > 0) {
-              eccq = pre_etrans + ip->evib;
-              int mspec = r->d_products[0];
-              if (d_species[mspec].rotdof < 2.0) mspec = r->d_products[1];
-              eccq += r->d_coeff[4];
-              maxlev = static_cast<int> (eccq * inverse_kT);
-              KK_FLOAT prob = 0.0;
-              do {
-                iv = rand_gen.drand()*(maxlev+0.99999999);
-                KK_FLOAT evib = static_cast<KK_FLOAT> (iv * boltz*d_species[mspec].vibtemp[0]);
-                if (evib < eccq) prob = Kokkos::pow(static_cast<KK_FLOAT>(1.0)-evib/eccq,static_cast<KK_FLOAT>(1.5) - r->d_coeff[6]);
-                else prob = 0.0;
-              } while (static_cast<KK_FLOAT>(rand_gen.drand()) < prob);
-              ilevel = static_cast<int> (Kokkos::fabs(r->d_coeff[4]/boltz/d_species[mspec].vibtemp[0]));
-              if (iv >= ilevel) react_prob = 1.0;
+              break;
             }
+          default:
+            Kokkos::abort("ReactTCEQKKokkos: Unknown outcome in reaction\n");
             break;
           }
-        default:
-          Kokkos::abort("ReactTCEQKKokkos: Unknown outcome in reaction\n");
-          break;
         }
         if (react_prob > random_prob) fired = 1;
       }

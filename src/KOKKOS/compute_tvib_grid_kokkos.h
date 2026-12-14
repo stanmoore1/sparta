@@ -78,8 +78,6 @@ class ComputeTvibGridKokkos : public ComputeTvibGrid, public KokkosBase {
   DAT::t_int_1d d_cellcount;
   DAT::t_int_2d d_plist;
 
-  DAT::t_kkacc_1d d_tspecies;
-  DAT::t_kkacc_2d_lr d_tspecies_mode;
 
   DAT::t_int_2d d_groupspecies;
 

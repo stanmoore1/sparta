@@ -211,7 +211,7 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_compute_per_grid, co
 
     const int ispecies = d_particles[i].ispecies;
     const int igroup = d_s2g(imix,ispecies);
-    if (igroup < 0) return;
+    if (igroup < 0) continue;
 
     const KK_ACC_FLOAT mass = d_species[ispecies].mass;
     KK_FLOAT *v = d_particles[i].v;

@@ -110,9 +110,9 @@ namespace MathExtraKokkos {
   template<class S, class T1, class T2, class T3>
   KOKKOS_INLINE_FUNCTION void axpy3(S alpha, const T1 *x, const T2 *y, T3 *ynew)
   {
-    ynew[0] += alpha*x[0] + y[0];
-    ynew[1] += alpha*x[1] + y[1];
-    ynew[2] += alpha*x[2] + y[2];
+    ynew[0] = alpha*x[0] + y[0];
+    ynew[1] = alpha*x[1] + y[1];
+    ynew[2] = alpha*x[2] + y[2];
   }
 
   // ans = v1 + v2

@@ -98,21 +98,12 @@ FixEmitFaceFileKokkos::~FixEmitFaceFileKokkos()
 #endif
 
   // the per-task vectors point into Kokkos DualViews, not into new[] memory,
-  //   so hide them from ~FixEmitFaceFile(), which would delete[] them
-
-  if (tasks) {
-    for (int i = 0; i < ntaskmax; i++) {
-      tasks[i].ntargetsp = NULL;
-      tasks[i].vscale = NULL;
-      tasks[i].fraction = NULL;
-      tasks[i].cummulative = NULL;
-    }
-  }
-
-  // tasks itself is the host half of k_tasks, so it must not reach
-  //   memory->sfree() in ~FixEmitFaceFile().  zero ntaskmax as well: unlike
-  //   ~FixEmitFace(), ~FixEmitFaceFile() has no "if (tasks)" guard around its
-  //   delete[] loop, so a NULL tasks with a nonzero ntaskmax would fault
+  //   and tasks itself is the host half of k_tasks, so neither may reach the
+  //   delete[] loop and memory->sfree() in ~FixEmitFaceFile().  A NULL tasks
+  //   with a zero ntaskmax skips both (that loop has no "if (tasks)" guard,
+  //   so ntaskmax must be zeroed too).  Clearing the per-task pointers through
+  //   tasks is then not needed, and would write the host side of k_tasks,
+  //   which the run may leave stale behind a device claim
 
   tasks = NULL;
   ntaskmax = 0;
@@ -179,9 +170,8 @@ void FixEmitFaceFileKokkos::init()
   k_fraction.modify_host();
 
 #ifndef SPARTA_KOKKOS_EXACT
-  rand_pool = decltype(rand_pool)(kk_pool_seed(random));
-#endif
-#ifdef SPARTA_KOKKOS_EXACT
+  rand_pool = decltype(rand_pool)(kokkos_rand_pool_seed(random,comm->me));
+#else
   rand_pool.init(random);
 #endif
 
@@ -271,11 +261,29 @@ void FixEmitFaceFileKokkos::flatten_region()
 
 void FixEmitFaceFileKokkos::perform_task()
 {
-  // the non-Kokkos perform_task_*() read update->dt into a local, leaving the
-  //   class member dt (frozen at init) for subsonic_inflow().  keep that
-  //   split so a run with fix dt/reset behaves identically
+  // if global timestep was reset since tasks were created (e.g. fix dt/reset),
+  //   rescale non-subsonic insertion counts which are proportional to dt
+  // subsonic_inflow() recomputes counts using current dt
+  // same as the non-Kokkos perform_task_*()
 
-  dt_step = update->dt;
+  if (!subsonic && update->dt != dt) {
+    double dtratio = update->dt / dt;
+    k_tasks.sync_host();
+    if (perspecies) k_ntargetsp.sync_host();
+    for (int i = 0; i < ntask; i++) {
+      tasks[i].ntarget *= dtratio;
+      if (perspecies)
+        for (int isp = 0; isp < nspecies; isp++) tasks[i].ntargetsp[isp] *= dtratio;
+      if (tasks[i].ntarget >= MAXSMALLINT)
+        error->one(FLERR,
+                   "Fix emit/face/file insertion count exceeds 32-bit int");
+    }
+    k_tasks.modify_host();
+    if (perspecies) k_ntargetsp.modify_host();
+  }
+
+  dt = update->dt;
+  dt_step = dt;
 
   // face geometry is fix-wide here, not per task as in fix emit/face, so
   //   hoist it into locals the compaction lambda can capture by value
@@ -301,8 +309,11 @@ void FixEmitFaceFileKokkos::perform_task()
   else k_tasks.sync_device();
 
   auto ninsert_dim1 = perspecies ? nspecies : 1;
-  if (d_ninsert.extent(0) < ntask * ninsert_dim1)
-    d_ninsert = DAT::t_int_1d("emit/face/file:ninsert", ntask * ninsert_dim1);
+  const bigint nninsert = static_cast<bigint> (ntask) * ninsert_dim1;
+  if (nninsert > MAXSMALLINT)
+    error->one(FLERR,"Per-processor emit count is too big");
+  if (d_ninsert.extent(0) < nninsert)
+    d_ninsert = DAT::t_int_1d("emit/face/file:ninsert", nninsert);
 
   copymode = 1;
   Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagFixEmitFaceFile_ninsert>(0,ntask),*this);
@@ -438,6 +449,16 @@ void FixEmitFaceFileKokkos::perform_task()
   });
 
   particleKK->nlocal = nlocal_before + nnew;
+
+  // the inserted particles are not in the per-cell lists of a prior sort,
+  //   so invalidate them, as Particle::add_particle() does on the host;
+  //   otherwise a later subsonic emit fix in the same step reuses a d_plist
+  //   that is missing them
+
+  if (nnew) {
+    particleKK->sorted = 0;
+    particleKK->sorted_kk = 0;
+  }
   particleKK->modify(SPARTA_NS::Device, PARTICLE_MASK);
   particleKK->zero_custom_kokkos(nlocal_before,particleKK->nlocal);
 
@@ -576,7 +597,7 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_perform_task,
         d_beta_un(cand) = beta_un;
 
         d_theta(cand) = static_cast<KK_FLOAT>(MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
-        d_vr(cand) = vscale_val * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(rand_gen.drand())));
+        d_vr(cand) = vscale_val * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
         d_erot(cand) = particle_kk_copy.obj.erot(ispecies,temp_rot,rand_gen);
         d_evib(cand) = particle_kk_copy.obj.evib(ispecies,temp_vib,rand_gen);
         d_id(cand) = MAXSMALLINT*rand_gen.drand();
@@ -640,7 +661,7 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_perform_task,
       d_beta_un(cand) = beta_un;
 
       d_theta(cand) = static_cast<KK_FLOAT>(MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
-      d_vr(cand) = vscale_val * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(rand_gen.drand())));
+      d_vr(cand) = vscale_val * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
       d_erot(cand) = particle_kk_copy.obj.erot(ispecies,temp_rot,rand_gen);
       d_evib(cand) = particle_kk_copy.obj.evib(ispecies,temp_vib,rand_gen);
       d_id(cand) = MAXSMALLINT*rand_gen.drand();
@@ -760,8 +781,16 @@ void FixEmitFaceFileKokkos::subsonic_sort()
   //   loop) comes out in INcreasing index.  d_plist is always increasing,
   //   so remember which order to walk it in.
 
+  // like the non-Kokkos subsonic_sort(), which builds private lists and
+  //   leaves Particle::sorted untouched, do not leave sorted_kk set:
+  //   particles this fix then inserts are not in d_plist, so a later
+  //   subsonic fix this step must re-sort (move resets it anyway)
+
   plist_descending = !particle_kk->sorted_kk;
-  if (!particle_kk->sorted_kk) particle_kk->sort_kokkos();
+  if (!particle_kk->sorted_kk) {
+    particle_kk->sort_kokkos();
+    particle_kk->sorted_kk = 0;
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -902,24 +931,27 @@ void FixEmitFaceFileKokkos::operator()(TagFixEmitFaceFile_subsonic_grid,
     temp_thermal_cell = d_tasks(i).temp_thermal;
 
   } else {
-    const KK_ACC_FLOAT nrho_cell = np * fnum / d_cinfo[icell].volume;
-    const KK_ACC_FLOAT massrho_cell = masstot * fnum / d_cinfo[icell].volume;
+    const KK_ACC_FLOAT nrho_cell = np * fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
+    const KK_ACC_FLOAT massrho_cell = masstot * fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
     if (np > 1) {
       const KK_ACC_FLOAT ke = mv[3]/np -
         (mv[0]*mv[0] + mv[1]*mv[1] + mv[2]*mv[2])/np/masstot;
       temp_thermal_cell = tprefactor * ke;
+      // thermal ke negligible vs total ke (all particles at COM velocity):
+      // ke is pure roundoff of either sign, treat cell as cold
+      if (ke <= static_cast<KK_ACC_FLOAT>(1.0e-10) * mv[3]/np) temp_thermal_cell = 0.0;
     } else temp_thermal_cell = temp_thermal_mix;
 
     const KK_ACC_FLOAT press_cell = nrho_cell * boltz * temp_thermal_cell;
     KK_ACC_FLOAT soundspeed_cell;
-    if (np) {
-      const KK_ACC_FLOAT mass_cell = masstot / np;
+    const KK_ACC_FLOAT mass_cell = np ? masstot / np : mass_mixture;
+    if (np && temp_thermal_cell > static_cast<KK_ACC_FLOAT>(0.0)) {
       const KK_ACC_FLOAT gamma_cell = gamma / np;
       soundspeed_cell = Kokkos::sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
     } else soundspeed_cell = soundspeed_mixture;
 
     d_tasks(i).nrho = nrho_cell +
-      (press - press_cell) / (soundspeed_cell*soundspeed_cell);
+      (press - press_cell) / (soundspeed_cell*soundspeed_cell*mass_cell);
     temp_thermal_cell = press / (boltz * d_tasks(i).nrho);
     if (!subsonic_warning && temp_thermal_cell > static_cast<KK_ACC_FLOAT>(TEMPLIMIT))
       Kokkos::atomic_max(&d_tempmax(),temp_thermal_cell);

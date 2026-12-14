@@ -83,7 +83,7 @@ Device code is the signature and body of `KOKKOS_INLINE_FUNCTION`,
   before the kernel runs; a double member there makes the arithmetic
   double (check with `kk_prec_audit.py --promotions`)
 - seed a `Kokkos::Random_XorShift64_Pool` from the style's host RNG with
-  `kk_pool_seed(random)` (`rand_pool_wrap.h`), where `SPARTA_KOKKOS_EXACT`
+  `kokkos_rand_pool_seed(random,comm->me)` (`rand_pool_wrap.h`), where `SPARTA_KOKKOS_EXACT`
   builds call `rand_pool.init(random)`, so the `seed` command reaches it;
   a constant seed makes every run with the same input identical
 - form centre of mass and post-collision velocities with

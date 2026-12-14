@@ -18,7 +18,8 @@ Rewrites src/KOKKOS/*.{h,cpp} following the LAMMPS KOKKOS conventions:
             it does not promote a float expression to double; T is the
             precision of the enclosing statement
   casts     in device code, C casts (double) become (T)
-  rng       in device code, random draws (generated in double) are narrowed
+  rng       in device code, random draws (generated in double, drand(),
+            normal() and drand_open()) are narrowed
             to the precision T of their statement, except for particle IDs
             and 1-drand(), which could round to 0
   post      per-file literal substitutions from precision_map.json, for the
@@ -728,7 +729,9 @@ class Converter:
     #   can round to 0 in float, and particle IDs need all 31 bits) is kept.
 
     def pass_rng(self, text, mask, regions, edits, decl_class):
-        for m in re.finditer(r"\b(\w+)(\.|->)(drand|normal)\s*\(\s*\)", text):
+        # drand_open(rng) (kokkos_type.h) is a drand() clamped to (0,1)
+        for m in re.finditer(r"\b(\w+)(\.|->)(drand|normal)\s*\(\s*\)|"
+                             r"\bdrand_open\s*\(\s*\w+\s*\)", text):
             s, e = m.start(), m.end()
             if not mask[s] or not K.in_spans(regions, s):
                 continue

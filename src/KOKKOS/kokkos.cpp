@@ -83,6 +83,7 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 #endif
       if (iarg+2 > narg) error->all(FLERR,"Invalid Kokkos command-line args");
       ngpus = atoi(arg[iarg+1]);
+      if (ngpus <= 0) error->all(FLERR,"Invalid Kokkos command-line args");
 
       int skip_gpu = 9999;
       if (iarg+2 < narg && isdigit(arg[iarg+2][0])) {
@@ -136,6 +137,7 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 
     } else if (strcmp(arg[iarg],"t") == 0 ||
                strcmp(arg[iarg],"threads") == 0) {
+      if (iarg+2 > narg) error->all(FLERR,"Invalid Kokkos command-line args");
       nthreads = atoi(arg[iarg+1]);
       iarg += 2;
 
@@ -292,6 +294,13 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
     } else if (strcmp(arg[iarg],"react/extra") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
       react_extra = atof(arg[iarg+1]);
+
+      // the factor scales the extra particle/delete buffer sizes
+      //   (count * factor), so it must be finite and non-negative:
+      //   a negative or NaN value becomes a huge size_t allocation request
+
+      if (!(react_extra >= 0.0) || react_extra > 1.0e6)
+        error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else if ((strcmp(arg[iarg],"gpu/aware") == 0)
                || (strcmp(arg[iarg],"gpu/direct") == 0)) { // gpu/direct is deprecated

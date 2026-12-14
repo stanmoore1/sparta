@@ -137,7 +137,7 @@ void FixTempRescaleKokkos::operator()(TagFixTempRescale_end_of_step_no_average, 
 
   // vscale = scale factor for thermal velocity components
 
-  const KK_ACC_FLOAT vscale = Kokkos::sqrt(t_target/t_current);
+  const KK_ACC_FLOAT vscale = (t_current <= static_cast<KK_ACC_FLOAT>(0.0)) ? static_cast<KK_ACC_FLOAT>(1.0) : Kokkos::sqrt(t_target/t_current);
 
   // 2nd pass: loop over particles in cell
   // rescale thermal velocity components
@@ -211,8 +211,9 @@ void FixTempRescaleKokkos::end_of_step_average(double t_target_in)
   // t_current = cellwise averaged thermal T
   // scale all particles in all cells by vscale
 
-  t_current /= n_current;
-  vscale = sqrt(t_target/t_current);
+  if (n_current) t_current /= n_current;
+  if (t_current <= 0.0) vscale = 1.0;
+  else vscale = sqrt(t_target/t_current);
 
   // loop over grid cells to rescale velocity of particles in each
   // single-particle cells are also rescaled, their d_vcom = 0.0

@@ -208,8 +208,10 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
        else if (vibstyle == DISCRETE) {
             //Instantaneous z for diatomic molecules
             if (d_species[isp].nvibmode == 1) {
+                // discrete evib = level*boltz*vibtemp, round to nearest
+                //   so roundoff does not drop a level
                 avei = static_cast<int>
-                        (ievib / (boltz * d_species[isp].vibtemp[0]));
+                        (ievib / (boltz * d_species[isp].vibtemp[0]) + 0.5);
                 if (avei > 0) zi = static_cast<KK_FLOAT>(2.0) * avei * Kokkos::log(static_cast<KK_FLOAT>(1.0) / avei + static_cast<KK_FLOAT>(1.0));
                 else zi = 0.0;
             } else if (d_species[isp].nvibmode > 1) {
@@ -222,8 +224,10 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
             } else zi = 0.0;
 
             if (d_species[jsp].nvibmode == 1) {
+                // discrete evib = level*boltz*vibtemp, round to nearest
+                //   so roundoff does not drop a level
                 avej = static_cast<int>
-                        (jevib / (boltz * d_species[jsp].vibtemp[0]));
+                        (jevib / (boltz * d_species[jsp].vibtemp[0]) + 0.5);
                 if (avej > 0) zj = static_cast<KK_FLOAT>(2.0) * avej * Kokkos::log(static_cast<KK_FLOAT>(1.0) / avej + static_cast<KK_FLOAT>(1.0));
                 else zj = 0.0;
             } else if (d_species[jsp].nvibmode > 1) {
@@ -277,15 +281,18 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
         break;
       }
 
-      //if (react_prob < 0) error->warning(FLERR,"Negative reaction probability");
-      //else if (react_prob > 1) error->warning(FLERR,"Reaction probability greater than 1");
-
     default:
       //error->one(FLERR,"Unknown outcome in reaction");
       //d_error_flag() = 1;
       Kokkos::abort("ReactTCEKokkos: Unknown outcome in reaction\n");
       break;
     }
+
+    // sum of reaction probabilities should be < 1 for a valid TCE scheme
+    // flag it for a once-per-run host warning, see react_tce.cpp
+
+    if (react_prob < static_cast<KK_FLOAT>(0.0)) Kokkos::atomic_or(&d_prob_warn(),1);
+    else if (react_prob > static_cast<KK_FLOAT>(1.0)) Kokkos::atomic_or(&d_prob_warn(),2);
 
     // test against random number to see if this reaction occurs
     // if it does, reset species of I,J and optional K to product species

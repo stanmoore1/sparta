@@ -25,6 +25,7 @@
 #include "collide.h"
 #include "random_mars.h"
 #include "random_knuth.h"
+#include "rand_pool_wrap.h"
 #include "memory_kokkos.h"
 #include "error.h"
 #include "kokkos.h"
@@ -116,12 +117,13 @@ static int cellcount_target(int need, int nlocal_in, int ngrid_in,
 
 ParticleKokkos::ParticleKokkos(SPARTA *sparta) : Particle(sparta)
 {
-  // NOTE: the weight_rand_pool seed cannot be set here.  It is drawn from
-  //   the host weighting RNG wrandom, like every other Kokkos style seeds
-  //   its pool from its host RNG, but ParticleKokkos is built by
-  //   SPARTA::create() itself, before comm exists and long before the input
-  //   script's seed command; wrandom is only created in Particle::init().
-  //   Seed on first use instead.
+  // NOTE: the weight_rand_pool seed cannot be set here.  Every other Kokkos
+  //   class seeds its pool from update->ranmaster when it is created or
+  //   initialized, but those are all styles the input script creates,
+  //   long after SPARTA::create() has finished.  ParticleKokkos is built by
+  //   create() itself, at sparta.cpp:484, three lines BEFORE comm exists
+  //   (:487), and comm is not NULL-initialized -- so reading comm->me there
+  //   dereferences an uninitialized pointer.  Seed on first use instead.
 
 #ifndef SPARTA_KOKKOS_EXACT
   weight_rand_pool_seeded = 0;
@@ -972,12 +974,7 @@ void ParticleKokkos::wrap_kokkos()
 
   // mixtures
 
-  k_species2group = DAT::tdual_int_2d("particle:species2group",nmixture,nspecies);
-  for (int i = 0; i < nmixture; i++)
-    for (int j = 0; j < nspecies; j++)
-      k_species2group.view_host()(i,j) = mixture[i]->species2group[j];
-  k_species2group.modify_host();
-  k_species2group.sync_device();
+  update_species2group();
 
   //if (mixtures != k_mixtures.view_host().data()) {
   //  memoryKK->wrap_kokkos(k_mixtures,mixture,nmixture,"particle:mixture");
@@ -988,13 +985,43 @@ void ParticleKokkos::wrap_kokkos()
   //}
 }
 
+/* ----------------------------------------------------------------------
+   (re)build device copy of mixture species2group
+   must be called every run since mixtures/species can change between runs
+------------------------------------------------------------------------- */
+
+void ParticleKokkos::update_species2group()
+{
+  k_species2group = DAT::tdual_int_2d("particle:species2group",nmixture,nspecies);
+  for (int i = 0; i < nmixture; i++)
+    for (int j = 0; j < nspecies; j++)
+      k_species2group.view_host()(i,j) = mixture[i]->species2group[j];
+  k_species2group.modify_host();
+  k_species2group.sync_device();
+}
+
 /* ---------------------------------------------------------------------- */
 
 void ParticleKokkos::sync(ExecutionSpace space, unsigned int mask)
 {
   if (space == Device) {
-    if (sparta->kokkos->auto_sync)
+    if (sparta->kokkos->auto_sync) {
+      // Automatic syncing exists because non-Kokkos code may have written the
+      // host side through the plain pointers, so the host is declared modified
+      // and copied down.  Declaring it while the device still holds a claim is
+      // both a lie -- the host copy is the older one -- and fatal: Kokkos
+      // aborts a DualView claimed on both sides at once.  A device claim
+      // survives into an auto_sync region without any modify(Device) call:
+      // grow_custom() resizes each custom vector on the device, which leaves
+      // it claimed there, so the next sync(Device,CUSTOM_MASK) -- the next
+      // grow_custom() of the same grow(), or UpdateKokkos::setup() -- aborted
+      // after any particle growth between runs with custom attributes.
+      // Refresh the host first, as AtomKokkos::sync() does in LAMMPS and
+      // CollideVSSKokkos::sync() does here: a no-op when the device is clean,
+      // and the copy the host is owed when it is not.
+      sync(Host,mask);
       modify(Host,mask);
+    }
     if (mask & PARTICLE_MASK) k_particles.sync_device();
     if (mask & SPECIES_MASK) k_species.sync_device();
     if (mask & CUSTOM_MASK) {
@@ -1172,12 +1199,15 @@ void ParticleKokkos::post_weight_device()
   auto d_cinfo = grid_kk->k_cinfo.view_device();
 
   // seed on first use: comm does not exist yet when this class is constructed
-  //   (see the constructor).  wrandom, the host weighting RNG Particle::init()
-  //   creates, follows the input script seed and differs on each proc
+  //   (see the constructor).  as for every other Kokkos style the seed comes
+  //   from update->ranmaster, which the input script's seed command sets,
+  //   through a host RNG set up like Particle's wrandom
 
   if (!weight_rand_pool_seeded) {
+    RanKnuth wseed(update->ranmaster->uniform());
+    wseed.reset(update->ranmaster->uniform(),comm->me,100);
     weight_rand_pool =
-      Kokkos::Random_XorShift64_Pool<DeviceType>(kk_pool_seed(wrandom));
+      Kokkos::Random_XorShift64_Pool<DeviceType>(kokkos_rand_pool_seed(&wseed,comm->me));
     weight_rand_pool_seeded = 1;
   }
 

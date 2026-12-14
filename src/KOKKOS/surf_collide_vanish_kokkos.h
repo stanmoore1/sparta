@@ -58,9 +58,11 @@ class SurfCollideVanishKokkos : public SurfCollideVanish {
   template<int REACT, int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
   OnePartKK* collide_kokkos(OnePartKK *&ip, KK_POS_FLOAT &,
-                                    int, const KK_POS_FLOAT *, int, int &,
+                                    int, const KK_POS_FLOAT *, int, int &reaction,
                                     const DAT::t_int_scalar &, const DAT::t_int_scalar &) const
   {
+    reaction = 0;
+
     if (ATOMIC_REDUCTION == 0)
       d_nsingle()++;
     else

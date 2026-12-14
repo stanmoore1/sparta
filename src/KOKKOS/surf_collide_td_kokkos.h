@@ -262,10 +262,10 @@ class SurfCollideTDKokkos : public SurfCollideTD {
 
     KK_FLOAT vrm_n = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0)*E_n / mass);
     KK_FLOAT vrm_t = Kokkos::sqrt(static_cast<KK_FLOAT>(2.0)*E_t / mass);
-    KK_FLOAT vperp = vrm_n * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(rand_gen.drand())));
+    KK_FLOAT vperp = vrm_n * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
 
     KK_FLOAT theta = static_cast<KK_FLOAT>(MathConst::MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
-    KK_FLOAT vtangent = vrm_t * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(rand_gen.drand())));
+    KK_FLOAT vtangent = vrm_t * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
     KK_FLOAT vtan1 = vtangent * Kokkos::sin(theta);
     KK_FLOAT vtan2 = vtangent * Kokkos::cos(theta);
 
@@ -306,11 +306,11 @@ class SurfCollideTDKokkos : public SurfCollideTD {
     if (d_species[isp].rotdof < 2) return 0.0;
 
     if (rotstyle == DISCRETE && d_species[isp].rotdof == 2) {
-      int irot = -Kokkos::log(rand_gen.drand()) * temp_thermal /
+      int irot = -Kokkos::log(drand_open(rand_gen)) * temp_thermal /
         d_species[isp].rottemp[0];
       eng = irot * boltz * d_species[isp].rottemp[0];
     } else if (rotstyle == SMOOTH && d_species[isp].rotdof == 2) {
-      eng = -Kokkos::log(static_cast<KK_FLOAT>(rand_gen.drand())) * boltz * temp_thermal;
+      eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))) * boltz * temp_thermal;
     } else {
       a = static_cast<KK_FLOAT>(0.5)*d_species[isp].rotdof-static_cast<KK_FLOAT>(1.0);
       // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -348,12 +348,12 @@ class SurfCollideTDKokkos : public SurfCollideTD {
     eng = 0.0;
 
     if (vibstyle == DISCRETE && d_species[isp].vibdof == 2) {
-      int ivib = -Kokkos::log(rand_gen.drand()) * temp_thermal /
+      int ivib = -Kokkos::log(drand_open(rand_gen)) * temp_thermal /
         d_species[isp].vibtemp[0];
       eng = ivib * boltz * d_species[isp].vibtemp[0];
     } else if (vibstyle == SMOOTH || d_species[isp].vibdof >= 2) {
       if (d_species[isp].vibdof == 2)
-        eng = -Kokkos::log(rand_gen.drand()) * boltz * temp_thermal;
+        eng = -Kokkos::log(drand_open(rand_gen)) * boltz * temp_thermal;
       else if (d_species[isp].vibdof > 2) {
         a = static_cast<KK_FLOAT>(0.5)*d_species[isp].vibdof-static_cast<KK_FLOAT>(1.);
         // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,

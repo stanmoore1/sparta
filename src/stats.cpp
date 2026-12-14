@@ -35,6 +35,8 @@
 #include "timer.h"
 #include "memory.h"
 #include "error.h"
+#include "utils.h"
+#include <string>
 
 using namespace SPARTA_NS;
 
@@ -155,20 +157,34 @@ void Stats::init()
     if (format_column_user[i]) ptr = format_column_user[i];
     else if (vtype[i] == FLOAT) {
       if (format_float_user) ptr = format_float_user;
-      else if (format_line_user) ptr = format_line_ptr;
+      else if (format_line_user && format_line_ptr) ptr = format_line_ptr;
       else ptr = format_float_def;
     } else if (vtype[i] == INT) {
       if (format_int_user) ptr = format_int_user;
-      else if (format_line_user) ptr = format_line_ptr;
+      else if (format_line_user && format_line_ptr) ptr = format_line_ptr;
       else ptr = format_int_def;
     } else if (vtype[i] == BIGINT) {
       if (format_bigint_user) ptr = format_bigint_user;
-      else if (format_line_user) ptr = format_line_ptr;
+      else if (format_line_user && format_line_ptr) ptr = format_line_ptr;
       else ptr = format_bigint_def;
     }
 
+    // format is passed to snprintf() with one value of the field's type
+    // and must fit in the 32-char format[] string with its trailing space
+
+    char kind = 'f';
+    if (vtype[i] == INT) kind = 'i';
+    else if (vtype[i] == BIGINT) kind = 'b';
+    if (!utils::valid_printf_format(ptr,kind))
+      error->all(FLERR,"Stats_modify format does not match the keyword "
+                 "data type");
+    std::string fmtstr(ptr);
+    if (kind == 'b') fmtstr = utils::bigint_printf_format(ptr);
+    if (fmtstr.size() > 29)
+      error->all(FLERR,"Stats_modify format string is too long");
+
     n = strlen(format[i]);
-    snprintf(&format[i][n],32-n,"%s ",ptr);
+    snprintf(&format[i][n],32-n,"%s ",fmtstr.c_str());
   }
   n = strlen(format[nfield-1]);
   snprintf(&format[nfield-1][n],32-n,"\n");
@@ -186,7 +202,7 @@ void Stats::init()
   }
   for (int i = 0; i < nsurfreact; i++) {
     m = surf->find_react(id_surf_react[i]);
-    if (m < 0) error->all(FLERR,"Could not find stats surf collide ID");
+    if (m < 0) error->all(FLERR,"Could not find stats surf react ID");
     sr[i] = surf->sr[m];
   }
 
@@ -860,6 +876,11 @@ void Stats::set_fields(int narg, char **arg)
 
 void Stats::addfield(const char *key, FnPtr func, int typeflag)
 {
+  int n = strlen(key) + 1;
+  if (n > 32) {
+    delete [] keyword[nfield];
+    keyword[nfield] = new char[n];
+  }
   strcpy(keyword[nfield],key);
   vfunc[nfield] = func;
   vtype[nfield] = typeflag;
@@ -980,13 +1001,26 @@ int Stats::evaluate_keyword(char *word, double *answer)
     if (update->runflag == 0)
       error->all(FLERR,
                  "Variable stats keyword cannot be used between runs");
+
+    // evaluating from a variable must not advance the differencing
+    //   state used by the stats output line
+
+    double save_time = last_time;
+    double save_cpu = last_tpcpu;
     compute_tpcpu();
+    last_time = save_time;
+    last_tpcpu = save_cpu;
 
   } else if (strcmp(word,"spcpu") == 0) {
     if (update->runflag == 0)
       error->all(FLERR,
                  "Variable stats keyword cannot be used between runs");
+
+    bigint save_step = last_step;
+    double save_cpu = last_spcpu;
     compute_spcpu();
+    last_step = save_step;
+    last_spcpu = save_cpu;
 
   } else if (strcmp(word,"wall") == 0) {
     compute_wall();
@@ -1046,8 +1080,14 @@ int Stats::evaluate_keyword(char *word, double *answer)
     compute_ngrid();
     dvalue = bivalue;
   }
-  else if (strcmp(word,"nsplit") == 0) compute_nsplit();
-  else if (strcmp(word,"maxlevel") == 0) compute_maxlevel();
+  else if (strcmp(word,"nsplit") == 0) {
+    compute_nsplit();
+    dvalue = bivalue;
+  }
+  else if (strcmp(word,"maxlevel") == 0) {
+    compute_maxlevel();
+    dvalue = ivalue;
+  }
 
   else if (strcmp(word,"vol") == 0) compute_vol();
   else if (strcmp(word,"lx") == 0) compute_lx();

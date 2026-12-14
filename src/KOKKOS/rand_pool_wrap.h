@@ -22,19 +22,6 @@
 
 namespace SPARTA_NS {
 
-/* ----------------------------------------------------------------------
-   seed for a Kokkos random pool (non-EXACT builds), drawn from a style's
-     host RNG, which follows the input script seed command and differs on
-     each proc.  The pool needs a nonzero seed.
-------------------------------------------------------------------------- */
-
-inline uint64_t kk_pool_seed(RanKnuth *random)
-{
-  const uint64_t hi = static_cast<uint64_t>(random->uniform() * 4294967296.0);
-  const uint64_t lo = static_cast<uint64_t>(random->uniform() * 4294967296.0);
-  return (hi << 32) | lo | 1;
-}
-
 struct RandWrap {
   class RanKnuth* rng;
 
@@ -53,6 +40,22 @@ struct RandWrap {
     return rng->gaussian();
   }
 };
+
+// seed for a Kokkos::Random_XorShift64_Pool, used when SPARTA_KOKKOS_EXACT
+//   is not set.  it is drawn from the style's host RNG, which the input
+//   script's seed command determines through update->ranmaster, and mixed
+//   with the processor rank so each rank gets its own streams.  a fixed seed
+//   would make every Kokkos run ignore the seed command, so runs that differ
+//   only in their seed would repeat the same trajectory.  advances random by
+//   two draws
+
+inline uint64_t kokkos_rand_pool_seed(RanKnuth *random, int me)
+{
+  const uint64_t hi = static_cast<uint64_t>(random->uniform()*4294967296.0);
+  const uint64_t lo = static_cast<uint64_t>(random->uniform()*4294967296.0);
+  return ((hi << 32) | lo) ^
+    (UINT64_C(0x9E3779B97F4A7C15) * static_cast<uint64_t>(me + 1));
+}
 
 class RandPoolWrap : protected Pointers {
  public:

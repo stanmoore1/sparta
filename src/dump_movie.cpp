@@ -17,6 +17,7 @@
 #include "string.h"
 #include "dump_movie.h"
 #include "comm.h"
+#include "input.h"
 #include "error.h"
 
 using namespace SPARTA_NS;
@@ -37,6 +38,25 @@ DumpMovie::DumpMovie(SPARTA *sparta, int narg, char **arg) :
   fp = NULL;
 }
 
+/* ----------------------------------------------------------------------
+   close the FFmpeg pipe with pclose() so FFmpeg finishes the movie file
+   set fp = NULL so ~Dump() does not fclose() the popen() stream
+------------------------------------------------------------------------- */
+
+DumpMovie::~DumpMovie()
+{
+  // use Dump::me, comm may already be deleted when output is destroyed
+
+  if ((me == 0) && (fp != NULL)) {
+#if defined(_WIN32)
+    _pclose(fp);
+#else
+    pclose(fp);
+#endif
+  }
+  fp = NULL;
+}
+
 /* ---------------------------------------------------------------------- */
 
 void DumpMovie::openfile()
@@ -46,8 +66,11 @@ void DumpMovie::openfile()
   if ((comm->me == 0) && (fp == NULL)) {
 
 #ifdef SPARTA_FFMPEG
-    snprintf(moviecmd,1024,"ffmpeg -v error -y -r %.2f -f image2pipe -c:v ppm -i - "
-            "-r 24.0 -b:v %dk %s ", framerate, bitrate, filename);
+    int ncmd = snprintf(moviecmd,1024,"ffmpeg -v error -y -r %.2f -f image2pipe "
+                        "-c:v ppm -i - -r 24.0 -b:v %dk %s ",
+                        framerate, bitrate, filename);
+    if (ncmd < 0 || ncmd >= 1024)
+      error->one(FLERR,"Dump movie filename is too long");
 #else
     error->one(FLERR,"Support for writing movies not included");
 #endif
@@ -85,15 +108,15 @@ int DumpMovie::modify_param(int narg, char **arg)
 
   if (strcmp(arg[0],"bitrate") == 0) {
     if (narg < 2) error->all(FLERR,"Illegal dump_modify command");
-    bitrate = atoi(arg[1]);
-    if (bitrate <= 0.0) error->all(FLERR,"Illegal dump_modify command");
+    bitrate = input->inumeric(FLERR,arg[1]);
+    if (bitrate <= 0) error->all(FLERR,"Illegal dump_modify command");
     return 2;
   }
 
   if (strcmp(arg[0],"framerate") == 0) {
     if (narg < 2) error->all(FLERR,"Illegal dump_modify command");
-    framerate = atof(arg[1]);
-    if ((framerate <= 0.1) || (framerate > 24.0))
+    framerate = input->numeric(FLERR,arg[1]);
+    if (!((framerate > 0.1) && (framerate <= 24.0)))
       error->all(FLERR,"Illegal dump_modify framerate command");
     return 2;
   }

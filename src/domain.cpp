@@ -103,7 +103,8 @@ void Domain::init()
   // then its collision model must allow reactions
 
   for (int i = 0; i < 2*dimension; i++)
-    if (surf_react[i] >= 0 && surf->sc[surf_collide[i]]->allowreact == 0)
+    if (surf_react[i] >= 0 && surf_collide[i] >= 0 &&
+        surf->sc[surf_collide[i]]->allowreact == 0)
       error->all(FLERR,"Box face with reaction model, "
                  "but collision model does not allow reactions");
 
@@ -217,7 +218,7 @@ void Domain::boundary_modify(int narg, char **arg)
   int nface = 0;
 
   int iarg = 0;
-  while (iarg < 6) {
+  while (iarg < narg && iarg < 6) {
     if (strcmp(arg[iarg],"xlo") == 0) faces[nface++] = XLO;
     else if (strcmp(arg[iarg],"xhi") == 0) faces[nface++] = XHI;
     else if (strcmp(arg[iarg],"ylo") == 0) faces[nface++] = YLO;
@@ -348,8 +349,25 @@ int Domain::collide(Particle::OnePart *&ip, int face, int icell, double *xnew,
       } else {
         xnew[dim] = hi[dim] - (xnew[dim]-hi[dim]);
         v[dim] = -v[dim];
+
+        // Update::move() treats xnew == hi as outside the cell
+        // if reflected xnew rounds to hi, step it just inside
+        //   so the particle does not reflect forever
+
+        if (xnew[dim] >= hi[dim]) xnew[dim] = nextafter(hi[dim],lo[dim]);
       }
 
+      return REFLECT;
+    }
+
+  // axisymmetric axis (ylo face)
+  // only reached by a particle on the axis with no z velocity
+  // reflect v[1], same as a particle passing through the axis
+  // caller resets xnew
+
+  case AXISYM:
+    {
+      ip->v[1] = -ip->v[1];
       return REFLECT;
     }
 
@@ -486,6 +504,10 @@ void Domain::delete_region(int narg, char **arg)
   delete regions[iregion];
   regions[iregion] = regions[nregion-1];
   nregion--;
+
+  // regions that store indices of other regions must re-resolve them
+
+  for (int i = 0; i < nregion; i++) regions[i]->reset_region_indices();
 }
 
 /* ----------------------------------------------------------------------

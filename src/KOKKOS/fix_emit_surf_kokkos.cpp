@@ -152,6 +152,23 @@ FixEmitSurfKokkos::~FixEmitSurfKokkos()
 
 void FixEmitSurfKokkos::init()
 {
+  // the Kokkos kernel pair draws every task's insertion count before it
+  //   generates any particle: the offset scan has to know all the counts
+  //   before the candidate arrays can be sized.  That is the order of the
+  //   host's two-pass loop, not its default one-pass loop, so under
+  //   SPARTA_KOKKOS_EXACT, where the point is a bit-for-bit match against the
+  //   non-Kokkos run, refuse to run without twopass, as fix
+  //   emit/face/file/kk does.  Outside SPARTA_KOKKOS_EXACT the random
+  //   streams differ anyway
+
+#ifdef SPARTA_KOKKOS_EXACT
+  if (!twopass)
+    error->all(FLERR,"Fix emit/surf/kk requires the twopass keyword "
+               "under SPARTA_KOKKOS_EXACT: without it the Kokkos and "
+               "non-Kokkos runs consume random numbers in a different order "
+               "and will not produce the same particles");
+#endif
+
   k_tasks.sync_host();
   if (perspecies) k_ntargetsp.sync_host();
   if (subsonic_style == PONLY || subsonic_style == MFLOW || temp_custom_flag) k_vscale.sync_host();
@@ -173,9 +190,8 @@ void FixEmitSurfKokkos::init()
     k_fracarea.modify_host();
 
 #ifndef SPARTA_KOKKOS_EXACT
-  rand_pool = decltype(rand_pool)(kk_pool_seed(random));
-#endif
-#ifdef SPARTA_KOKKOS_EXACT
+  rand_pool = decltype(rand_pool)(kokkos_rand_pool_seed(random,comm->me));
+#else
   rand_pool.init(random);
 #endif
 
@@ -248,6 +264,7 @@ void FixEmitSurfKokkos::grid_changed()
     }
 
     k_cummulative_custom.modify_host();
+    d_cummulative_custom = k_cummulative_custom.view_device();
   }
 }
 
@@ -329,6 +346,25 @@ void FixEmitSurfKokkos::flatten_region()
 
 void FixEmitSurfKokkos::perform_task()
 {
+  // if global timestep was reset since tasks were created (e.g. fix dt/reset),
+  //   rescale non-subsonic FLOW insertion counts which are proportional to dt
+  // for n = constant or variable, ntarget is an area fraction, not dt dependent
+
+  if (!subsonic && npmode == FLOW && update->dt != dt) {
+    double dtratio = update->dt / dt;
+    k_tasks.sync_host();
+    if (perspecies) k_ntargetsp.sync_host();
+    for (int i = 0; i < ntask; i++) {
+      tasks[i].ntarget *= dtratio;
+      if (perspecies)
+        for (int isp = 0; isp < nspecies; isp++) tasks[i].ntargetsp[isp] *= dtratio;
+      if (tasks[i].ntarget >= MAXSMALLINT)
+        error->one(FLERR,"Fix emit/surf insertion count exceeds 32-bit int");
+    }
+    k_tasks.modify_host();
+    if (perspecies) k_ntargetsp.modify_host();
+  }
+
   dt = update->dt;
 
   // if subsonic, re-compute particle inflow counts for each task
@@ -426,8 +462,11 @@ void FixEmitSurfKokkos::perform_task()
 #endif
 
   auto ninsert_dim1 = perspecies ? nspecies : 1;
-  if (d_ninsert.extent(0) < ntask * ninsert_dim1)
-    d_ninsert = DAT::t_int_1d("ninsert", ntask * ninsert_dim1);
+  const bigint nninsert = static_cast<bigint> (ntask) * ninsert_dim1;
+  if (nninsert > MAXSMALLINT)
+    error->one(FLERR,"Per-processor emit count is too big");
+  if (d_ninsert.extent(0) < nninsert)
+    d_ninsert = DAT::t_int_1d("ninsert", nninsert);
 
   copymode = 1;
   Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagFixEmitSurf_ninsert>(0,ntask),*this);
@@ -436,7 +475,11 @@ void FixEmitSurfKokkos::perform_task()
   int ncands;
   d_task2cand = offset_scan(d_ninsert, ncands);
 
-  if (ncands == 0) return;
+  if (ncands == 0) {
+    for (int m = 0; m < nsurf_tally; m++)
+      ((ComputeSurfKokkos*)slist_active[m])->post_surf_tally();
+    return;
+  }
 
   if (d_x.extent(0) < ncands || d_x.extent(1) < dimension)
     d_x = DAT::t_kkpos_2d("x", ncands, dimension);
@@ -514,6 +557,16 @@ void FixEmitSurfKokkos::perform_task()
   copymode = 0;
 
   particleKK->nlocal = nlocal_before + nnew;
+
+  // the inserted particles are not in the per-cell lists of a prior sort,
+  //   so invalidate them, as Particle::add_particle() does on the host;
+  //   otherwise a later subsonic emit fix in the same step reuses a d_plist
+  //   that is missing them
+
+  if (nnew) {
+    particleKK->sorted = 0;
+    particleKK->sorted_kk = 0;
+  }
   particleKK->zero_custom_kokkos(nlocal_before,particleKK->nlocal);
   particleKK->modify(SPARTA_NS::Device, PARTICLE_MASK);
 
@@ -700,7 +753,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
         else vnmag = beta_un*vscale + indot;
 
         const KK_FLOAT theta = static_cast<KK_FLOAT>(MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
-        const KK_FLOAT vr = vscale * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(rand_gen.drand())));
+        const KK_FLOAT vr = vscale * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
 
         KK_FLOAT vamag,vbmag;
         if (normalflag) {
@@ -734,8 +787,8 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
     // use cummulative fractions to assign species for each insertion
     // if requested, override cummulative from mixture with cummulative for isurf
 
-    KK_FLOAT* cummulative = &d_cummulative_mix[0];
-    if (fractions_custom_flag) cummulative = &d_cummulative_custom(isurf,0);
+    KK_FLOAT* cummulative = fractions_custom_flag ?
+      &d_cummulative_custom(isurf,0) : d_cummulative_mix.data();
 
     int nactual = 0;
     for (int m = 0; m < ninsert; m++) {
@@ -810,7 +863,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
       else vnmag = beta_un*vscale + indot;
 
       const KK_FLOAT theta = static_cast<KK_FLOAT>(MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
-      const KK_FLOAT vr = vscale * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(rand_gen.drand())));
+      const KK_FLOAT vr = vscale * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
 
       KK_FLOAT vamag,vbmag;
       if (normalflag) {
@@ -982,8 +1035,16 @@ void FixEmitSurfKokkos::subsonic_sort()
   //   is walked in decreasing particle index, while an already-sorted list
   //   is walked in increasing index.
 
+  // like the non-Kokkos subsonic_sort(), which builds private lists and
+  //   leaves Particle::sorted untouched, do not leave sorted_kk set:
+  //   particles this fix then inserts are not in d_plist, so a later
+  //   subsonic fix this step must re-sort (move resets it anyway)
+
   plist_descending = !particle_kk->sorted_kk;
-  if (!particle_kk->sorted_kk) particle_kk->sort_kokkos();
+  if (!particle_kk->sorted_kk) {
+    particle_kk->sort_kokkos();
+    particle_kk->sorted_kk = 0;
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -1149,17 +1210,20 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_subsonic_grid, const int &i) c
     temp_thermal_cell = tsubsonic;
 
   } else {
-    const KK_ACC_FLOAT nrho_cell = np * fnum / d_cinfo[icell].volume;
-    const KK_ACC_FLOAT massrho_cell = masstot * fnum / d_cinfo[icell].volume;
+    const KK_ACC_FLOAT nrho_cell = np * fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
+    const KK_ACC_FLOAT massrho_cell = masstot * fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
     if (np > 1) {
       const KK_ACC_FLOAT ke = mv[3]/np -
         (mv[0]*mv[0] + mv[1]*mv[1] + mv[2]*mv[2])/np/masstot;
       temp_thermal_cell = tprefactor * ke;
+      // thermal ke negligible vs total ke (all particles at COM velocity):
+      // ke is pure roundoff of either sign, treat cell as cold
+      if (ke <= static_cast<KK_ACC_FLOAT>(1.0e-10) * mv[3]/np) temp_thermal_cell = 0.0;
     } else temp_thermal_cell = temp_thermal_mix;
 
     const KK_ACC_FLOAT press_cell = nrho_cell * boltz * temp_thermal_cell;
     KK_ACC_FLOAT soundspeed_cell;
-    if (np) {
+    if (np && temp_thermal_cell > static_cast<KK_ACC_FLOAT>(0.0)) {
       const KK_ACC_FLOAT mass_cell = masstot / np;
       const KK_ACC_FLOAT gamma_cell = gamma / np;
       soundspeed_cell = Kokkos::sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
@@ -1184,7 +1248,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_subsonic_grid, const int &i) c
       for (int k = 0; k < 3; k++) normal[k] = norm_vstream[k];
     }
 
-    if (np) {
+    if (np && massrho_cell*soundspeed_cell > static_cast<KK_ACC_FLOAT>(0.0)) {
       const KK_FLOAT vsmag = (psubsonic - press_cell) / (massrho_cell*soundspeed_cell);
       vstream[0] += vsmag*normal[0];
       vstream[1] += vsmag*normal[1];
