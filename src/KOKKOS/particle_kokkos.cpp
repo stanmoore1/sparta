@@ -641,7 +641,7 @@ void ParticleKokkos::pre_weight()
 
   Kokkos::parallel_for(nlocal, KOKKOS_LAMBDA(int i) {
     auto icell = d_particles[i].icell;
-    d_particles[i].weight = d_cinfo[icell].weight;
+    d_particles[i].weight = static_cast<KK_FLOAT>(d_cinfo[icell].weight);
   });
   this->modify(Device,PARTICLE_MASK);
   d_particles = t_particle_1d();
@@ -716,8 +716,8 @@ void ParticleKokkos::post_weight()
     int nchanged = 0;
     Kokkos::parallel_reduce(nlocal, KOKKOS_LAMBDA(const int i, int &lsum) {
       const auto icell = d_particles[i].icell;
-      const KK_FLOAT ratio = d_particles[i].weight / d_cinfo[icell].weight;
-      d_map[i].ratio = ratio;
+      const KK_FLOAT ratio = d_particles[i].weight / static_cast<KK_FLOAT>(d_cinfo[icell].weight);
+      d_map[i].ratio = static_cast<double>(ratio);  // KK_DOUBLE: host map
       d_map[i].id = d_particles[i].id;
       d_map[i].i = i;
       if (ratio != static_cast<KK_FLOAT>(1.0)) lsum++;
@@ -879,7 +879,7 @@ void ParticleKokkos::update_class_variables() {
   d_species = k_species.view_device();
   this->sync(Device,SPECIES_MASK);
 
-  boltz = update->boltz;
+  boltz = static_cast<KK_FLOAT>(update->boltz);
   collide_rot = 0;
   vibstyle = NONE;
   if (collide) {
@@ -1224,7 +1224,7 @@ void ParticleKokkos::post_weight_device()
 
   Kokkos::parallel_for(nold, KOKKOS_LAMBDA(const int i) {
     const int icell = d_particles_l[i].icell;
-    const KK_FLOAT ratio = d_particles_l[i].weight / d_cinfo[icell].weight;
+    const KK_FLOAT ratio = d_particles_l[i].weight / static_cast<KK_FLOAT>(d_cinfo[icell].weight);
 
     if (ratio == static_cast<KK_FLOAT>(1.0)) { d_count[i] = 1; return; }
 

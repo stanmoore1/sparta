@@ -297,7 +297,7 @@ KK_FLOAT ParticleKokkos::erot(int isp, KK_FLOAT temp_thermal, rand_type &erandom
  if (d_species[isp].rotdof < 2) return 0.0;
 
  if (d_species[isp].rotdof == 2)
-   eng = -Kokkos::log(drand_open(erandom)) * boltz * temp_thermal;
+   eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(erandom))) * boltz * temp_thermal;
  else {
    a = static_cast<KK_FLOAT>(0.5)*d_species[isp].rotdof-static_cast<KK_FLOAT>(1.0);
    // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -330,12 +330,12 @@ KK_FLOAT ParticleKokkos::evib(int isp, KK_FLOAT temp_thermal, rand_type &erandom
 
   eng = 0.0;
   if (vibstyle == DISCRETE && d_species[isp].vibdof == 2) {
-    int ivib = static_cast<int> (-Kokkos::log(drand_open(erandom)) * temp_thermal /
-                                 d_species[isp].vibtemp[0]);
+    int ivib = static_cast<int> (-Kokkos::log(drand_open(erandom)) * static_cast<double>(temp_thermal) /  // KK_DOUBLE: truncated to an integer level
+                                 static_cast<double>(d_species[isp].vibtemp[0]));  // KK_DOUBLE: truncated to an integer level
     eng = ivib * boltz * d_species[isp].vibtemp[0];
   } else if (vibstyle == SMOOTH || d_species[isp].vibdof >= 2) {
     if (d_species[isp].vibdof == 2)
-      eng = -Kokkos::log(drand_open(erandom)) * boltz * temp_thermal;
+      eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(erandom))) * boltz * temp_thermal;
     else if (d_species[isp].vibdof > 2) {
       a = static_cast<KK_FLOAT>(0.5)*d_species[isp].vibdof-static_cast<KK_FLOAT>(1.);
       // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,
@@ -381,7 +381,7 @@ void ParticleKokkos::pack_custom_kokkos(int n, char *buf) const
   if (ncustom_dvec) {
     for (i = 0; i < ncustom_dvec; i++) {
       // custom doubles are packed as double, same as the host pack_custom()
-      const double value = k_edvec.view_device()(i).k_view.view_device()(n);  // KK_DOUBLE: buffer format
+      const double value = static_cast<double>(k_edvec.view_device()(i).k_view.view_device()(n));  // KK_DOUBLE: buffer format
       memcpy(ptr,&value,sizeof(double));  // KK_DOUBLE: buffer format
       ptr += sizeof(double);  // KK_DOUBLE: buffer format
     }
@@ -390,7 +390,7 @@ void ParticleKokkos::pack_custom_kokkos(int n, char *buf) const
     for (i = 0; i < ncustom_darray; i++) {
       const int ncols = k_edcol.view_device()[i];
       for (j = 0; j < ncols; j++) {
-        const double value = k_edarray.view_device()(i).k_view.view_device()(n,j);  // KK_DOUBLE: buffer format
+        const double value = static_cast<double>(k_edarray.view_device()(i).k_view.view_device()(n,j));  // KK_DOUBLE: buffer format
         memcpy(ptr,&value,sizeof(double));  // KK_DOUBLE: buffer format
         ptr += sizeof(double);  // KK_DOUBLE: buffer format
       }
@@ -426,7 +426,7 @@ void ParticleKokkos::unpack_custom_kokkos(char *buf, int n) const
     for (i = 0; i < ncustom_dvec; i++) {
       double value;  // KK_DOUBLE: buffer format
       memcpy(&value,ptr,sizeof(double));  // KK_DOUBLE: buffer format
-      k_edvec.view_device()(i).k_view.view_device()(n) = value;
+      k_edvec.view_device()(i).k_view.view_device()(n) = static_cast<KK_FLOAT>(value);
       ptr += sizeof(double);  // KK_DOUBLE: buffer format
     }
   }
@@ -436,7 +436,7 @@ void ParticleKokkos::unpack_custom_kokkos(char *buf, int n) const
       for (j = 0; j < ncols; j++) {
         double value;  // KK_DOUBLE: buffer format
         memcpy(&value,ptr,sizeof(double));  // KK_DOUBLE: buffer format
-        k_edarray.view_device()(i).k_view.view_device()(n,j) = value;
+        k_edarray.view_device()(i).k_view.view_device()(n,j) = static_cast<KK_FLOAT>(value);
         ptr += sizeof(double);  // KK_DOUBLE: buffer format
       }
     }

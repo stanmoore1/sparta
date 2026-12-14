@@ -90,9 +90,10 @@ namespace MathExtraKokkos {
   template<class S, class T1, class T2>
   KOKKOS_INLINE_FUNCTION void scale3(S s, const T1 *v, T2 *ans)
   {
-    ans[0] = s*v[0];
-    ans[1] = s*v[1];
-    ans[2] = s*v[2];
+    using C = std::common_type_t<S,T1>;
+    ans[0] = static_cast<T2>(static_cast<C>(s)*static_cast<C>(v[0]));
+    ans[1] = static_cast<T2>(static_cast<C>(s)*static_cast<C>(v[1]));
+    ans[2] = static_cast<T2>(static_cast<C>(s)*static_cast<C>(v[2]));
   }
 
   // axpy: y = alpha*x + y
@@ -100,9 +101,14 @@ namespace MathExtraKokkos {
   template<class S, class T1, class T2>
   KOKKOS_INLINE_FUNCTION void axpy3(S alpha, const T1 *x, T2 *y)
   {
-    y[0] += alpha*x[0];
-    y[1] += alpha*x[1];
-    y[2] += alpha*x[2];
+    using C1 = std::common_type_t<S,T1>;
+    using C = std::common_type_t<C1,T2>;
+    y[0] = static_cast<T2>(static_cast<C>(y[0]) +
+                           static_cast<C>(static_cast<C1>(alpha)*static_cast<C1>(x[0])));
+    y[1] = static_cast<T2>(static_cast<C>(y[1]) +
+                           static_cast<C>(static_cast<C1>(alpha)*static_cast<C1>(x[1])));
+    y[2] = static_cast<T2>(static_cast<C>(y[2]) +
+                           static_cast<C>(static_cast<C1>(alpha)*static_cast<C1>(x[2])));
   }
 
   // axpy: ynew = alpha*x + y
@@ -130,9 +136,10 @@ namespace MathExtraKokkos {
   template<class T1, class T2, class T3>
   KOKKOS_INLINE_FUNCTION void sub3(const T1 *v1, const T2 *v2, T3 *ans)
   {
-    ans[0] = v1[0] - v2[0];
-    ans[1] = v1[1] - v2[1];
-    ans[2] = v1[2] - v2[2];
+    using C = std::common_type_t<T1,T2>;
+    ans[0] = static_cast<T3>(static_cast<C>(v1[0]) - static_cast<C>(v2[0]));
+    ans[1] = static_cast<T3>(static_cast<C>(v1[1]) - static_cast<C>(v2[1]));
+    ans[2] = static_cast<T3>(static_cast<C>(v1[2]) - static_cast<C>(v2[2]));
   }
 
   // length of vector v
@@ -156,7 +163,9 @@ namespace MathExtraKokkos {
   template<class T1, class T2>
   KOKKOS_INLINE_FUNCTION std::common_type_t<T1,T2> dot3(const T1 *v1, const T2 *v2)
   {
-    return v1[0]*v2[0]+v1[1]*v2[1]+v1[2]*v2[2];
+    using C = std::common_type_t<T1,T2>;
+    return static_cast<C>(v1[0])*static_cast<C>(v2[0]) + static_cast<C>(v1[1])*static_cast<C>(v2[1]) +
+      static_cast<C>(v1[2])*static_cast<C>(v2[2]);
   }
 
   // cross product of 2 vectors
@@ -164,9 +173,13 @@ namespace MathExtraKokkos {
   template<class T1, class T2, class T3>
   KOKKOS_INLINE_FUNCTION void cross3(const T1 *v1, const T2 *v2, T3 *ans)
   {
-    ans[0] = v1[1]*v2[2] - v1[2]*v2[1];
-    ans[1] = v1[2]*v2[0] - v1[0]*v2[2];
-    ans[2] = v1[0]*v2[1] - v1[1]*v2[0];
+    using C = std::common_type_t<T1,T2>;
+    ans[0] = static_cast<T3>(static_cast<C>(v1[1])*static_cast<C>(v2[2]) -
+                             static_cast<C>(v1[2])*static_cast<C>(v2[1]));
+    ans[1] = static_cast<T3>(static_cast<C>(v1[2])*static_cast<C>(v2[0]) -
+                             static_cast<C>(v1[0])*static_cast<C>(v2[2]));
+    ans[2] = static_cast<T3>(static_cast<C>(v1[0])*static_cast<C>(v2[1]) -
+                             static_cast<C>(v1[1])*static_cast<C>(v2[0]));
   }
 
   // reflect vector v around unit normal n
@@ -175,10 +188,11 @@ namespace MathExtraKokkos {
   template<class T1, class T2>
   KOKKOS_INLINE_FUNCTION void reflect3(T1 *v, const T2 *n)
   {
-    const std::common_type_t<T1,T2> dot = dot3(v,n);
-    v[0] -= static_cast<T1>(2.0)*dot*n[0];
-    v[1] -= static_cast<T1>(2.0)*dot*n[1];
-    v[2] -= static_cast<T1>(2.0)*dot*n[2];
+    using C = std::common_type_t<T1,T2>;
+    const C dot = dot3(v,n);
+    v[0] = static_cast<T1>(static_cast<C>(v[0]) - static_cast<C>(static_cast<T1>(2.0))*dot*static_cast<C>(n[0]));
+    v[1] = static_cast<T1>(static_cast<C>(v[1]) - static_cast<C>(static_cast<T1>(2.0))*dot*static_cast<C>(n[1]));
+    v[2] = static_cast<T1>(static_cast<C>(v[2]) - static_cast<C>(static_cast<T1>(2.0))*dot*static_cast<C>(n[2]));
   }
 
   // 3 vector operations
