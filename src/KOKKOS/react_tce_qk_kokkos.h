@@ -79,9 +79,9 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
 
     KK_FLOAT ecc = pre_etotal;
     if (r->d_coeff[1] > -r->d_coeff[4]) {
-      if (ecc - r->d_coeff[1] <= static_cast<KK_FLOAT>(0.0)) continue;
+      if (static_cast<double>(ecc) - r->d_coeff[1] <= static_cast<double>(0.0)) continue;  // KK_DOUBLE: reaction coefficients are double
     } else {
-      if (ecc + r->d_coeff[4] <= static_cast<KK_FLOAT>(0.0)) continue;
+      if (static_cast<double>(ecc) + r->d_coeff[4] <= static_cast<double>(0.0)) continue;  // KK_DOUBLE: reaction coefficients are double
     }
 
     int fired = 0;
@@ -93,10 +93,10 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
 
     KK_FLOAT react_prob = 0.0;
     KK_FLOAT ecc2 = pre_etrans;
-    if (pre_ave_rotdof > static_cast<KK_FLOAT>(0.1)) ecc2 += pre_erot*r->d_coeff[0]/pre_ave_rotdof;
+    if (pre_ave_rotdof > static_cast<KK_FLOAT>(0.1)) ecc2 += pre_erot*static_cast<KK_FLOAT>(r->d_coeff[0])/pre_ave_rotdof;
     KK_FLOAT e_excess;
-    if (r->d_coeff[1] > -r->d_coeff[4]) e_excess = ecc2 - r->d_coeff[1];
-    else e_excess = ecc2 + r->d_coeff[4];
+    if (r->d_coeff[1] > -r->d_coeff[4]) e_excess = static_cast<KK_FLOAT>(static_cast<double>(ecc2) - r->d_coeff[1]);  // KK_DOUBLE: reaction coefficients are double
+    else e_excess = static_cast<KK_FLOAT>(static_cast<double>(ecc2) + r->d_coeff[4]);  // KK_DOUBLE: reaction coefficients are double
 
     if (e_excess > static_cast<KK_FLOAT>(0.0)) {
       if (r->style == ARRHENIUS) {                 // attempt_tce
@@ -108,9 +108,11 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
             const double eta = r->d_coeff[3];    // KK_DOUBLE: reaction coefficients are double
             const double omega = r->d_coeff[5];  // KK_DOUBLE: reaction coefficients are double
             tce_prob += r->d_coeff[2] *
-              Kokkos::tgamma(z+static_cast<KK_FLOAT>(2.5)-omega) / MAX(static_cast<KK_FLOAT>(1.0e-6),Kokkos::tgamma(z+eta+static_cast<KK_FLOAT>(1.5))) *
-              Kokkos::pow(ecc2-r->d_coeff[1],eta-static_cast<KK_FLOAT>(1.0)+omega) *
-              Kokkos::pow(static_cast<KK_FLOAT>(1.0)-r->d_coeff[1]/ecc2,z+static_cast<KK_FLOAT>(1.5)-omega);
+              Kokkos::tgamma(z+static_cast<double>(2.5)-omega) /  // KK_DOUBLE: TCE probability is computed in double
+              MAX(static_cast<double>(1.0e-6),Kokkos::tgamma(z+eta+static_cast<double>(1.5))) *  // KK_DOUBLE: TCE probability is computed in double
+              Kokkos::pow(static_cast<double>(ecc2)-r->d_coeff[1],eta-static_cast<double>(1.0)+omega) *  // KK_DOUBLE: TCE probability is computed in double
+              Kokkos::pow(static_cast<double>(1.0)-r->d_coeff[1]/static_cast<double>(ecc2),  // KK_DOUBLE: TCE probability is computed in double
+                z+static_cast<double>(1.5)-omega);  // KK_DOUBLE: TCE probability is computed in double
           }
           break;
         default:
@@ -144,7 +146,7 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
             {
               eccq = pre_etrans + mp->evib;
               maxlev = static_cast<int> (eccq * inverse_kT);
-              limlev = static_cast<int> (Kokkos::fabs(r->d_coeff[1]) * inverse_kT);
+              limlev = static_cast<int> (Kokkos::fabs(r->d_coeff[1]) * static_cast<double>(inverse_kT));  // KK_DOUBLE: truncated to an integer level
               if (maxlev > limlev) react_prob = 1.0;
               break;
             }
@@ -153,7 +155,7 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
               if (r->d_coeff[4] < 0.0 && d_species[msp].rotdof > 0) {
                 eccq = pre_etrans + mp->evib;
                 maxlev = static_cast<int> (eccq * inverse_kT);
-                if (eccq > r->d_coeff[1]) {
+                if (static_cast<double>(eccq) > r->d_coeff[1]) {  // KK_DOUBLE: reaction coefficients are double
                   // sample into a local prob, not react_prob: react_prob feeds
                   //   the "fired" test below, and a rejected draw must not leave
                   //   a fractional value in it.  Mirrors ReactTCEQK::attempt()
@@ -164,14 +166,14 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
                     if (evib < eccq) prob = Kokkos::pow(static_cast<KK_FLOAT>(1.0)-evib/eccq,static_cast<KK_FLOAT>(1.5)-omega);
                     else prob = 0.0;
                   } while (static_cast<KK_FLOAT>(rand_gen.drand()) > prob);
-                  ilevel = static_cast<int> (Kokkos::fabs(r->d_coeff[4]) * inverse_kT);
+                  ilevel = static_cast<int> (Kokkos::fabs(r->d_coeff[4]) * static_cast<double>(inverse_kT));  // KK_DOUBLE: truncated to an integer level
                   if (iv >= ilevel) react_prob = 1.0;
                 }
               } else if (r->d_coeff[4] > 0.0 && d_species[msp].rotdof > 0) {
                 eccq = pre_etrans + mp->evib;
                 int mspec = r->d_products[0];
                 if (d_species[mspec].rotdof < 2.0) mspec = r->d_products[1];
-                eccq += r->d_coeff[4];
+                eccq = static_cast<KK_FLOAT>(static_cast<double>(eccq) + r->d_coeff[4]);  // KK_DOUBLE: reaction coefficients are double
 
                 // trial levels are on the vibrational ladder of the product
 
@@ -181,10 +183,11 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
                 do {
                   iv = rand_gen.drand()*(maxlev+0.99999999);
                   KK_FLOAT evib = static_cast<KK_FLOAT> (iv * boltz*d_species[mspec].vibtemp[0]);
-                  if (evib < eccq) prob = Kokkos::pow(static_cast<KK_FLOAT>(1.0)-evib/eccq,static_cast<KK_FLOAT>(1.5) - r->d_coeff[6]);
+                  if (evib < eccq) prob = Kokkos::pow(static_cast<KK_FLOAT>(1.0)-evib/eccq,static_cast<KK_FLOAT>(1.5) - static_cast<KK_FLOAT>(r->d_coeff[6]));
                   else prob = 0.0;
                 } while (static_cast<KK_FLOAT>(rand_gen.drand()) > prob);
-                ilevel = static_cast<int> (Kokkos::fabs(r->d_coeff[4]/boltz/d_species[mspec].vibtemp[0]));
+                ilevel = static_cast<int> (Kokkos::fabs(r->d_coeff[4]/static_cast<double>(boltz)/  // KK_DOUBLE: truncated to an integer level
+                                              static_cast<double>(d_species[mspec].vibtemp[0])));  // KK_DOUBLE: truncated to an integer level
                 if (iv >= ilevel) react_prob = 1.0;
               }
               break;
@@ -202,7 +205,7 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
       Kokkos::atomic_inc(&d_tally_reactions[d_list[i]]);
       ip->ispecies = r->d_products[0];
       jp->ispecies = r->d_products[1];
-      post_etotal = pre_etotal + r->d_coeff[4];
+      post_etotal = static_cast<KK_FLOAT>(static_cast<double>(pre_etotal) + r->d_coeff[4]);  // KK_DOUBLE: reaction coefficients are double
       if (r->nproduct > 2) kspecies = r->d_products[2];
       else kspecies = -1;
       rand_pool.free_state(rand_gen);

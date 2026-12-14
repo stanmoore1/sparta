@@ -54,10 +54,10 @@ tce_float bird_Evib(const int& nmode, const tce_float& Tvib,
   // Comutes f for Newton's search method outlined in newtonTvib()
 
   tce_float f = -Evib;
-  const tce_float kb = boltz;
+  const tce_float kb = static_cast<tce_float>(boltz);
 
   for (int i = 0; i < nmode; i++) {
-    const tce_float vti = vibtemp[i];
+    const tce_float vti = static_cast<tce_float>(vibtemp[i]);
     f += (((kb*vti)/(Kokkos::exp(vti/Tvib)-1)));
   }
 
@@ -72,10 +72,10 @@ tce_float bird_dEvib(const int& nmode, const tce_float& Tvib, const KK_FLOAT vib
   // Comutes df for Newton's search method
 
   tce_float df = 0.0;
-  const tce_float kb = boltz;
+  const tce_float kb = static_cast<tce_float>(boltz);
 
   for (int i = 0; i < nmode; i++) {
-    const tce_float vti = vibtemp[i];
+    const tce_float vti = static_cast<tce_float>(vibtemp[i]);
     const tce_float vti2 = vti * vti;
     const tce_float Tvib2 = Tvib * Tvib;
     const tce_float k1 = vti/Tvib;
@@ -188,7 +188,7 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
 
     if (partialEnergy) {
       ecc = pre_etrans;
-      z = r->d_coeff[0];
+      z = static_cast<KK_FLOAT>(r->d_coeff[0]);
       if (pre_ave_rotdof > static_cast<KK_FLOAT>(0.1))
         ecc += pre_erot*z/pre_ave_rotdof;
     } else {
@@ -198,8 +198,8 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
 
     // Cover cases where coeff[1].neq.coeff[4]
 
-    if (r->d_coeff[1]>((-1)*r->d_coeff[4])) e_excess = ecc - r->d_coeff[1];
-    else e_excess = ecc + r->d_coeff[4];
+    if (r->d_coeff[1]>((-1)*r->d_coeff[4])) e_excess = static_cast<KK_FLOAT>(static_cast<double>(ecc) - r->d_coeff[1]);  // KK_DOUBLE: reaction coefficients are double
+    else e_excess = static_cast<KK_FLOAT>(static_cast<double>(ecc) + r->d_coeff[4]);  // KK_DOUBLE: reaction coefficients are double
     if (e_excess <= static_cast<KK_FLOAT>(0.0)) continue;
 
     if (!partialEnergy) {
@@ -211,14 +211,15 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
                 // discrete evib = level*boltz*vibtemp, round to nearest
                 //   so roundoff does not drop a level
                 avei = static_cast<int>
-                        (ievib / (boltz * d_species[isp].vibtemp[0]) + 0.5);
+                        (static_cast<double>(ievib / (boltz * d_species[isp].vibtemp[0])) + static_cast<double>(0.5));  // KK_DOUBLE: truncated to an integer level
                 if (avei > 0) zi = static_cast<KK_FLOAT>(2.0) * avei * Kokkos::log(static_cast<KK_FLOAT>(1.0) / avei + static_cast<KK_FLOAT>(1.0));
                 else zi = 0.0;
             } else if (d_species[isp].nvibmode > 1) {
                 if (ievib < static_cast<KK_FLOAT>(1e-26) ) zi = 0.0; //Low Energy Cut-Off to prevent nan solutions to newtonTvib
                 //Instantaneous T for polyatomic
                 else {
-                  iTvib = newtonTvib(d_species[isp].nvibmode,ievib,d_species[isp].vibtemp,3000,1e-4,1000);
+                  iTvib = static_cast<KK_FLOAT>(newtonTvib(d_species[isp].nvibmode,static_cast<tce_float>(ievib),
+                    d_species[isp].vibtemp,3000,1e-4,1000));
                   zi = (2 * ievib)/(boltz * iTvib);
                 }
             } else zi = 0.0;
@@ -227,13 +228,14 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
                 // discrete evib = level*boltz*vibtemp, round to nearest
                 //   so roundoff does not drop a level
                 avej = static_cast<int>
-                        (jevib / (boltz * d_species[jsp].vibtemp[0]) + 0.5);
+                        (static_cast<double>(jevib / (boltz * d_species[jsp].vibtemp[0])) + static_cast<double>(0.5));  // KK_DOUBLE: truncated to an integer level
                 if (avej > 0) zj = static_cast<KK_FLOAT>(2.0) * avej * Kokkos::log(static_cast<KK_FLOAT>(1.0) / avej + static_cast<KK_FLOAT>(1.0));
                 else zj = 0.0;
             } else if (d_species[jsp].nvibmode > 1) {
                 if (jevib < static_cast<KK_FLOAT>(1e-26)) zj = 0.0;
                 else {
-                  jTvib = newtonTvib(d_species[jsp].nvibmode,jevib,d_species[jsp].vibtemp,3000,1e-4,1000);
+                  jTvib = static_cast<KK_FLOAT>(newtonTvib(d_species[jsp].nvibmode,static_cast<tce_float>(jevib),
+                    d_species[jsp].vibtemp,3000,1e-4,1000));
                   zj = (2 * jevib)/(boltz * jTvib);
                 }
             } else zj = 0.0;
@@ -254,9 +256,13 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
     case IONIZATION:
     case EXCHANGE:
       {
-        react_prob += r->d_coeff[2] * Kokkos::tgamma(z+static_cast<KK_FLOAT>(2.5)-r->d_coeff[5]) / MAX(static_cast<KK_FLOAT>(1.0e-6),Kokkos::tgamma(z+r->d_coeff[3]+static_cast<KK_FLOAT>(1.5))) *
-          Kokkos::pow(ecc-r->d_coeff[1],r->d_coeff[3]-1+r->d_coeff[5]) *
-          Kokkos::pow(static_cast<KK_FLOAT>(1.0)-r->d_coeff[1]/ecc,z+static_cast<KK_FLOAT>(1.5)-r->d_coeff[5]);
+        react_prob += static_cast<KK_FLOAT>(r->d_coeff[2] *
+          Kokkos::tgamma(static_cast<double>(z)+static_cast<double>(2.5)-r->d_coeff[5]) /  // KK_DOUBLE: TCE probability is computed in double
+          MAX(static_cast<double>(1.0e-6),  // KK_DOUBLE: TCE probability is computed in double
+              Kokkos::tgamma(static_cast<double>(z)+r->d_coeff[3]+static_cast<double>(1.5))) *  // KK_DOUBLE: TCE probability is computed in double
+          Kokkos::pow(static_cast<double>(ecc)-r->d_coeff[1],r->d_coeff[3]-1+r->d_coeff[5]) *  // KK_DOUBLE: TCE probability is computed in double
+          Kokkos::pow(static_cast<double>(1.0)-r->d_coeff[1]/static_cast<double>(ecc),  // KK_DOUBLE: TCE probability is computed in double
+              static_cast<double>(z)+static_cast<double>(1.5)-r->d_coeff[5]));  // KK_DOUBLE: TCE probability is computed in double
         break;
       }
 
@@ -274,10 +280,15 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
         auto& d_sp2recomb = d_reactions(isp,jsp).d_sp2recomb;
         if (d_sp2recomb[recomb_species] != d_list[i]) continue;
 
-        react_prob += recomb_boost * recomb_density * r->d_coeff[2] *
-          Kokkos::tgamma(z+static_cast<KK_FLOAT>(2.5)-r->d_coeff[5]) / MAX(static_cast<KK_FLOAT>(1.0e-6),Kokkos::tgamma(z+r->d_coeff[3]+static_cast<KK_FLOAT>(1.5))) *
-          Kokkos::pow(ecc-r->d_coeff[1],r->d_coeff[3]-1+r->d_coeff[5]) *  // extended to general recombination case with non-zero activation energy
-          Kokkos::pow(static_cast<KK_FLOAT>(1.0)-r->d_coeff[1]/ecc,z+static_cast<KK_FLOAT>(1.5)-r->d_coeff[5]);
+        // the pow(ecc-coeff[1],...) factor extends to the general recombination case
+        //   with non-zero activation energy
+        react_prob += static_cast<KK_FLOAT>(recomb_boost * recomb_density * r->d_coeff[2] *
+          Kokkos::tgamma(static_cast<double>(z)+static_cast<double>(2.5)-r->d_coeff[5]) /  // KK_DOUBLE: TCE probability is computed in double
+          MAX(static_cast<double>(1.0e-6),  // KK_DOUBLE: TCE probability is computed in double
+              Kokkos::tgamma(static_cast<double>(z)+r->d_coeff[3]+static_cast<double>(1.5))) *  // KK_DOUBLE: TCE probability is computed in double
+          Kokkos::pow(static_cast<double>(ecc)-r->d_coeff[1],r->d_coeff[3]-1+r->d_coeff[5]) *  // KK_DOUBLE: TCE probability is computed in double
+          Kokkos::pow(static_cast<double>(1.0)-r->d_coeff[1]/static_cast<double>(ecc),  // KK_DOUBLE: TCE probability is computed in double
+              static_cast<double>(z)+static_cast<double>(1.5)-r->d_coeff[5]));  // KK_DOUBLE: TCE probability is computed in double
         break;
       }
 
@@ -336,7 +347,7 @@ int attempt_kk(OnePartKK *ip, OnePartKK *jp,
         if (r->nproduct > 2) kspecies = r->d_products[2];
         else kspecies = -1;
 
-        post_etotal = pre_etotal + r->d_coeff[4];
+        post_etotal = static_cast<KK_FLOAT>(static_cast<double>(pre_etotal) + r->d_coeff[4]);  // KK_DOUBLE: reaction coefficients are double
 
         // return reaction from 1 to N
 
