@@ -137,8 +137,8 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int icell, int reaction
   KK_ACC_FLOAT weight = 1.0;
   KK_ACC_FLOAT origmass = 0.0;
   KK_ACC_FLOAT imass,jmass;
-  if (weightflag && iorig) weight = iorig->weight;
-  else if (weightflag) weight = ip->weight;
+  if (weightflag && iorig) weight = static_cast<KK_ACC_FLOAT>(iorig->weight);
+  else if (weightflag) weight = static_cast<KK_ACC_FLOAT>(ip->weight);
   if (origspecies >= 0) origmass = d_species[origspecies].mass * weight;
   if (ip) imass = d_species(ip->ispecies).mass * weight;
   if (jp) jmass = d_species(jp->ispecies).mass * weight;
@@ -147,8 +147,8 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int icell, int reaction
   KK_ACC_FLOAT oerot,oevib;
   if (iorig) {
     vorig = iorig->v;
-    oerot = iorig->erot;
-    oevib = iorig->evib;
+    oerot = static_cast<KK_ACC_FLOAT>(iorig->erot);
+    oevib = static_cast<KK_ACC_FLOAT>(iorig->evib);
   } else {
     oerot = 0.0;
     oevib = 0.0;
@@ -376,11 +376,11 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int icell, int reaction
     // energies
 
     case KE:
-      if (iorig) vsqpre = origmass * MathExtraKokkos::lensq3(vorig);
+      if (iorig) vsqpre = origmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(vorig));
       else vsqpre = 0.0;
-      if (ip) ivsqpost = imass * MathExtraKokkos::lensq3(ip->v);
+      if (ip) ivsqpost = imass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(ip->v));
       else ivsqpost = 0.0;
-      if (jp) jvsqpost = jmass * MathExtraKokkos::lensq3(jp->v);
+      if (jp) jvsqpost = jmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(jp->v));
       else jvsqpost = 0.0;
       if (transparent)
         a_array_surf_tally(itally,k++) += static_cast<KK_ACC_FLOAT>(0.5)*mvv2e * vsqpre * fluxscale;
@@ -395,7 +395,7 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int icell, int reaction
       if (transparent)
         a_array_surf_tally(itally,k++) += weight * oerot * fluxscale;
       else
-        a_array_surf_tally(itally,k++) -= weight * (ierot + jerot - oerot) * fluxscale;
+        a_array_surf_tally(itally,k++) -= weight * (static_cast<KK_ACC_FLOAT>(ierot + jerot) - oerot) * fluxscale;
       break;
     case EVIB:
       if (ip) ievib = ip->evib;
@@ -405,7 +405,7 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int icell, int reaction
       if (transparent)
         a_array_surf_tally(itally,k++) += weight * oevib * fluxscale;
       else
-        a_array_surf_tally(itally,k++) -= weight * (ievib + jevib - oevib) * fluxscale;
+        a_array_surf_tally(itally,k++) -= weight * (static_cast<KK_ACC_FLOAT>(ievib + jevib) - oevib) * fluxscale;
       break;
     case ECHEM:
       if (reaction && !transparent) {
@@ -413,22 +413,22 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int icell, int reaction
         int m = KK_SR_MAP(isr);
         KK_ACC_FLOAT r_coeff = 0.0;
         if (sr_type == 1)
-          r_coeff = KK_SR_PROB(m).d_coeffs(reaction-1,1);
+          r_coeff = static_cast<KK_ACC_FLOAT>(KK_SR_PROB(m).d_coeffs(reaction-1,1));
         a_array_surf_tally(itally,k) += weight * r_coeff * fluxscale;
       }
       k++;
       break;
     case ETOT:
-      if (iorig) vsqpre = origmass * MathExtraKokkos::lensq3(vorig);
+      if (iorig) vsqpre = origmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(vorig));
       else vsqpre = 0.0;
       otherpre = oerot + oevib;
       if (ip) {
-        ivsqpost = imass * MathExtraKokkos::lensq3(ip->v);
-        iother = ip->erot + ip->evib;
+        ivsqpost = imass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(ip->v));
+        iother = static_cast<KK_ACC_FLOAT>(ip->erot + ip->evib);
       } else ivsqpost = iother = 0.0;
       if (jp) {
-        jvsqpost = jmass * MathExtraKokkos::lensq3(jp->v);
-        jother = jp->erot + jp->evib;
+        jvsqpost = jmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(jp->v));
+        jother = static_cast<KK_ACC_FLOAT>(jp->erot + jp->evib);
       } else jvsqpost = jother = 0.0;
       if (transparent)
         etot = -static_cast<KK_ACC_FLOAT>(0.5)*mvv2e*vsqpre - weight*otherpre;
@@ -440,7 +440,7 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int icell, int reaction
           int m = KK_SR_MAP(isr);
           KK_ACC_FLOAT r_coeff = 0.0;
           if (sr_type == 1)
-            r_coeff = KK_SR_PROB(m).d_coeffs(reaction-1,1);
+            r_coeff = static_cast<KK_ACC_FLOAT>(KK_SR_PROB(m).d_coeffs(reaction-1,1));
           etot -= weight * r_coeff;
         }
       }

@@ -102,18 +102,18 @@ class ComputeGasCollisionTallyKokkos : public ComputeGasCollisionTally, public K
       case ID2:      d_array_tally(itally,m) = d_ubuf(jp->id).d; break;
       case TYPE1:    d_array_tally(itally,m) = d_ubuf(ip->ispecies+1).d; break;
       case TYPE2:    d_array_tally(itally,m) = d_ubuf(jp->ispecies+1).d; break;
-      case VX1PRE:   d_array_tally(itally,m) = iorig->v[0]; break;
-      case VY1PRE:   d_array_tally(itally,m) = iorig->v[1]; break;
-      case VZ1PRE:   d_array_tally(itally,m) = iorig->v[2]; break;
-      case VX2PRE:   d_array_tally(itally,m) = jorig->v[0]; break;
-      case VY2PRE:   d_array_tally(itally,m) = jorig->v[1]; break;
-      case VZ2PRE:   d_array_tally(itally,m) = jorig->v[2]; break;
-      case VX1POST:  d_array_tally(itally,m) = ip->v[0]; break;
-      case VY1POST:  d_array_tally(itally,m) = ip->v[1]; break;
-      case VZ1POST:  d_array_tally(itally,m) = ip->v[2]; break;
-      case VX2POST:  d_array_tally(itally,m) = jp->v[0]; break;
-      case VY2POST:  d_array_tally(itally,m) = jp->v[1]; break;
-      case VZ2POST:  d_array_tally(itally,m) = jp->v[2]; break;
+      case VX1PRE:   d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->v[0]); break;
+      case VY1PRE:   d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->v[1]); break;
+      case VZ1PRE:   d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->v[2]); break;
+      case VX2PRE:   d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(jorig->v[0]); break;
+      case VY2PRE:   d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(jorig->v[1]); break;
+      case VZ2PRE:   d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(jorig->v[2]); break;
+      case VX1POST:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(ip->v[0]); break;
+      case VY1POST:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(ip->v[1]); break;
+      case VZ1POST:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(ip->v[2]); break;
+      case VX2POST:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(jp->v[0]); break;
+      case VY2POST:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(jp->v[1]); break;
+      case VZ2POST:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(jp->v[2]); break;
       }
     }
   }

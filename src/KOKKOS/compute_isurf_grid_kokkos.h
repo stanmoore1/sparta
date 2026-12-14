@@ -88,7 +88,7 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int /*icell*/, int /*re
   else norm = d_tris(isurf).norm;
 
   KK_ACC_FLOAT weight = 1.0;
-  if (weightflag) weight = iorig->weight;
+  if (weightflag) weight = static_cast<KK_ACC_FLOAT>(iorig->weight);
   KK_ACC_FLOAT origmass = d_species[origspecies].mass * weight;
   KK_ACC_FLOAT imass = 0.0, jmass = 0.0;
   if (ip) imass = d_species(ip->ispecies).mass * weight;
@@ -215,10 +215,10 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int /*icell*/, int /*re
       a_array_surf_tally(itally,k++) -= ptang[2] * fluxscale;
       break;
     case KE:
-      vsqpre = origmass * MathExtraKokkos::lensq3(vorig);
-      if (ip) ivsqpost = imass * MathExtraKokkos::lensq3(ip->v);
+      vsqpre = origmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(vorig));
+      if (ip) ivsqpost = imass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(ip->v));
       else ivsqpost = 0.0;
-      if (jp) jvsqpost = jmass * MathExtraKokkos::lensq3(jp->v);
+      if (jp) jvsqpost = jmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(jp->v));
       else jvsqpost = 0.0;
       a_array_surf_tally(itally,k++) -= static_cast<KK_ACC_FLOAT>(0.5)*mvv2e * (ivsqpost + jvsqpost - vsqpre) * fluxscale;
       break;
@@ -227,25 +227,25 @@ void surf_tally_kk(KK_POS_FLOAT /*dtremain*/, int isurf, int /*icell*/, int /*re
       else ierot = 0.0;
       if (jp) jerot = jp->erot;
       else jerot = 0.0;
-      a_array_surf_tally(itally,k++) -= weight * (ierot + jerot - iorig->erot) * fluxscale;
+      a_array_surf_tally(itally,k++) -= weight * static_cast<KK_ACC_FLOAT>(ierot + jerot - iorig->erot) * fluxscale;
       break;
     case EVIB:
       if (ip) ievib = ip->evib;
       else ievib = 0.0;
       if (jp) jevib = jp->evib;
       else jevib = 0.0;
-      a_array_surf_tally(itally,k++) -= weight * (ievib + jevib - iorig->evib) * fluxscale;
+      a_array_surf_tally(itally,k++) -= weight * static_cast<KK_ACC_FLOAT>(ievib + jevib - iorig->evib) * fluxscale;
       break;
     case ETOT:
-      vsqpre = origmass * MathExtraKokkos::lensq3(vorig);
-      otherpre = iorig->erot + iorig->evib;
+      vsqpre = origmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(vorig));
+      otherpre = static_cast<KK_ACC_FLOAT>(iorig->erot + iorig->evib);
       if (ip) {
-        ivsqpost = imass * MathExtraKokkos::lensq3(ip->v);
-        iother = ip->erot + ip->evib;
+        ivsqpost = imass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(ip->v));
+        iother = static_cast<KK_ACC_FLOAT>(ip->erot + ip->evib);
       } else ivsqpost = iother = 0.0;
       if (jp) {
-        jvsqpost = jmass * MathExtraKokkos::lensq3(jp->v);
-        jother = jp->erot + jp->evib;
+        jvsqpost = jmass * static_cast<KK_ACC_FLOAT>(MathExtraKokkos::lensq3(jp->v));
+        jother = static_cast<KK_ACC_FLOAT>(jp->erot + jp->evib);
       } else jvsqpost = jother = 0.0;
       etot = static_cast<KK_ACC_FLOAT>(0.5)*mvv2e*(ivsqpost + jvsqpost - vsqpre) +
         weight * (iother + jother - otherpre);
