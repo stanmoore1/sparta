@@ -188,10 +188,10 @@ void SurfReactAdsorbKokkos::init_cmodels_kokkos()
     OneReaction_GS *r = &rlist_gs[i];
     int nc,nf;
     cmodel_sizes(r->cmodel_ip,nc,nf);
-    for (int k = 0; k < nc; k++) h_cmip_coeffs(i,k) = r->cmodel_ip_coeffs[k];
+    for (int k = 0; k < nc; k++) h_cmip_coeffs(i,k) = static_cast<KK_FLOAT>(r->cmodel_ip_coeffs[k]);
     for (int k = 0; k < nf; k++) h_cmip_flags(i,k) = r->cmodel_ip_flags[k];
     cmodel_sizes(r->cmodel_jp,nc,nf);
-    for (int k = 0; k < nc; k++) h_cmjp_coeffs(i,k) = r->cmodel_jp_coeffs[k];
+    for (int k = 0; k < nc; k++) h_cmjp_coeffs(i,k) = static_cast<KK_FLOAT>(r->cmodel_jp_coeffs[k]);
     for (int k = 0; k < nf; k++) h_cmjp_flags(i,k) = r->cmodel_jp_flags[k];
   }
 
@@ -314,13 +314,13 @@ void SurfReactAdsorbKokkos::init_reactions_gs_kokkos()
     OneReaction_GS *r = &rlist_gs[i];
     h_type(i) = r->type;
     h_style(i) = r->style;
-    h_kreact(i) = r->k_react;
+    h_kreact(i) = static_cast<KK_FLOAT>(r->k_react);
     h_kflag(i) = r->kisliuk_flag;
-    for (int k = 0; k < 3; k++) h_kisliuk(i,k) = r->kisliuk_coeff[k];
+    for (int k = 0; k < 3; k++) h_kisliuk(i,k) = static_cast<KK_FLOAT>(r->kisliuk_coeff[k]);
     h_eflag(i) = r->energy_flag;
-    for (int k = 0; k < 2; k++) h_energy(i,k) = r->energy_coeff[k];
+    for (int k = 0; k < 2; k++) h_energy(i,k) = static_cast<KK_FLOAT>(r->energy_coeff[k]);
     for (int k = 0; k < SRA_KK_MAXCOEFF; k++)
-      h_coeff(i,k) = (k < r->ncoeff) ? r->coeff[k] : 0.0;
+      h_coeff(i,k) = static_cast<KK_FLOAT>((k < r->ncoeff) ? r->coeff[k] : 0.0);
     h_nreactant(i) = r->nreactant;
     h_nproduct(i) = r->nproduct;
     h_nprod_g(i) = r->nprod_g;
@@ -461,8 +461,8 @@ void SurfReactAdsorbKokkos::pre_react()
     auto h_sstate = Kokkos::create_mirror_view(d_species_state);
     for (int i = 0; i < nstate_; i++) {
       h_total(i) = total_state[i];
-      h_area(i) = area[i];
-      h_weight(i) = weight[i];
+      h_area(i) = static_cast<KK_FLOAT>(area[i]);
+      h_weight(i) = static_cast<KK_FLOAT>(weight[i]);
       for (int j = 0; j < nspecies_surf; j++)
         h_sstate(i,j) = species_state[i][j];
     }
