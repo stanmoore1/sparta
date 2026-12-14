@@ -353,7 +353,7 @@ class SurfCollideTDKokkos : public SurfCollideTD {
       eng = ivib * boltz * d_species[isp].vibtemp[0];
     } else if (vibstyle == SMOOTH || d_species[isp].vibdof >= 2) {
       if (d_species[isp].vibdof == 2)
-        eng = -Kokkos::log(drand_open(rand_gen)) * boltz * temp_thermal;
+        eng = -Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))) * boltz * temp_thermal;
       else if (d_species[isp].vibdof > 2) {
         a = static_cast<KK_FLOAT>(0.5)*d_species[isp].vibdof-static_cast<KK_FLOAT>(1.);
         // candidate range must cover the tail of x^a*exp(-x) (mode a, mean a+1,

@@ -60,6 +60,33 @@ DECL_TOKENS = ("double", "float", "KK_FLOAT", "KK_POS_FLOAT", "KK_ACC_FLOAT", "c
 KEEP_MARK = "KK_DOUBLE"
 
 
+def strip_control(stmt):
+    """drop leading 'if (...)', 'else if (...)', 'else', 'while (...)' and
+    'for (...)' headers from a statement"""
+    while True:
+        s = stmt.lstrip()
+        m = re.match(r"(else\s+if|if|while|for)\s*\(", s)
+        if m:
+            depth, i = 0, m.end() - 1
+            while i < len(s):
+                if s[i] == "(":
+                    depth += 1
+                elif s[i] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                i += 1
+            if i >= len(s):
+                return stmt
+            stmt = s[i + 1:]
+            continue
+        m = re.match(r"else\b", s)
+        if m:
+            stmt = s[m.end():]
+            continue
+        return stmt
+
+
 class Converter:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -441,6 +468,13 @@ class Converter:
             e += 1
         stmt = "".join(c if mask[s + 1 + k] else " "
                        for k, c in enumerate(text[s + 1:e]))
+        # a statement under a brace-less if/else/while/for: for a position
+        #   after the control header, classify the statement, not the header
+        #   (the condition's identifiers say nothing about the precision of
+        #   the assignment); a position inside the condition keeps it all
+        body = strip_control(stmt)
+        if i - (s + 1) >= len(stmt) - len(body):
+            stmt = body
         st = stmt.strip()
         # an expression converted to an integer stays double: truncation
         #   of a float can differ by one, e.g. int(n*drand()) can reach n
