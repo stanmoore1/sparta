@@ -76,6 +76,18 @@ typedef int crs_size_type;
 #define SPARTA_KOKKOS_REDUCE_ARCH 0
 #endif
 
+// keep the surf react models' react_kokkos() out of line on HIP.  Inlining
+//   them into the move kernel triggers an AMDGPU codegen bug (ROCm 6.4.3,
+//   gfx942): lanes leaving the multi-exit move loop are routed into the wrong
+//   surf collide/react branch and hit unreachable Kokkos::abort guards.  The
+//   optimized IR is correct; llc alone reproduces it.  Revisit on newer ROCm.
+
+#if defined(KOKKOS_ENABLE_HIP)
+#define SPARTA_KOKKOS_REACT_NOINLINE __attribute__((noinline))
+#else
+#define SPARTA_KOKKOS_REACT_NOINLINE
+#endif
+
 // the active surf react models, as named by the eight classes that dispatch to
 //   them: compute surf, and the seven surf collide models that support surface
 //   chemistry.  Both representations are reached through these accessors, so

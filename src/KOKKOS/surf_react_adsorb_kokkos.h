@@ -225,6 +225,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
   template<int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
+  SPARTA_KOKKOS_REACT_NOINLINE
   int react_kokkos(Particle::OnePart *&ip, int isurf, const double *norm,
                    Particle::OnePart *&jp, int &velreset,
                    const DAT::t_int_scalar &d_retry,

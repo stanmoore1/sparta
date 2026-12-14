@@ -88,6 +88,7 @@ class SurfReactGlobalKokkos : public SurfReactGlobal {
 
   template<int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
+  SPARTA_KOKKOS_REACT_NOINLINE
   int react_kokkos(Particle::OnePart *&ip, int, const double *,
                    Particle::OnePart *&jp, int &,
                    const DAT::t_int_scalar &d_retry, const DAT::t_int_scalar &d_nlocal) const
