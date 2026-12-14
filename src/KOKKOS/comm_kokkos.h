@@ -52,12 +52,12 @@ class CommKokkos : public Comm {
   DAT::t_int_scalar d_nsend;
   HAT::t_int_scalar h_nsend;
 
-  typedef Kokkos::
+  typedef SPARTA_NS::
     DualView<Grid::ChildCell*, Kokkos::LayoutRight, DeviceType> tdual_cell_1d;
   typedef tdual_cell_1d::t_dev t_cell_1d;
   t_cell_1d d_cells;
 
-  typedef Kokkos::
+  typedef SPARTA_NS::
     DualView<Particle::OnePart*, Kokkos::LayoutRight, DeviceType> tdual_particle_1d;
   typedef tdual_particle_1d::t_dev t_particle_1d;
   t_particle_1d d_particles;

@@ -89,7 +89,7 @@ class ReactBirdKokkos : public ReactBird {
 
  protected:
 
-  typedef Kokkos::
+  typedef SPARTA_NS::
     DualView<OneReactionKokkos*, DeviceType::array_layout, DeviceType> tdual_reaction_1d;
   typedef tdual_reaction_1d::t_dev t_reaction_1d;
   typedef tdual_reaction_1d::t_host t_host_reaction_1d;
@@ -97,7 +97,7 @@ class ReactBirdKokkos : public ReactBird {
   tdual_reaction_1d k_rlist; // list of all reactions read from file
   t_reaction_1d d_rlist;
 
-  typedef Kokkos::
+  typedef SPARTA_NS::
     DualView<ReactionIJKokkos**, DeviceType::array_layout, DeviceType> tdual_reactionIJ_2d;
   typedef tdual_reactionIJ_2d::t_dev t_reactionIJ_2d;
   typedef tdual_reactionIJ_2d::t_host t_host_reactionIJ_2d;

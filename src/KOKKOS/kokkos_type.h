@@ -896,7 +896,7 @@ namespace SPARTA_NS {
   void sr_buf_resize(DAT::tdual_char_1d &k, DAT::t_char_1d &d, int n)
   {
     const size_t need = (size_t) (n > 0 ? n : 1) * sizeof(T);
-    if (k.view_device().extent(0) < need) {
+    if (k.extent(0) < need) {
       k = DAT::tdual_char_1d("surf_react:models",need);
       d = k.view_device();
     }
@@ -912,7 +912,7 @@ namespace SPARTA_NS {
 
   inline void sr_buf_sync(DAT::tdual_char_1d &k, DAT::t_char_1d &d)
   {
-    if (k.view_device().extent(0) == 0) return;
+    if (k.extent(0) == 0) return;
     k.modify_host();
     k.sync_device();
     d = k.view_device();
@@ -921,7 +921,7 @@ namespace SPARTA_NS {
   inline void sr_idx_resize(DAT::tdual_int_1d &k, DAT::t_int_1d &d, int n)
   {
     const size_t need = (size_t) (n > 0 ? n : 1);
-    if (k.view_device().extent(0) < need) {
+    if (k.extent(0) < need) {
       k = DAT::tdual_int_1d("surf_react:index",need);
       d = k.view_device();
     }
@@ -929,7 +929,7 @@ namespace SPARTA_NS {
 
   inline void sr_idx_sync(DAT::tdual_int_1d &k, DAT::t_int_1d &d)
   {
-    if (k.view_device().extent(0) == 0) return;
+    if (k.extent(0) == 0) return;
     k.modify_host();
     k.sync_device();
     d = k.view_device();

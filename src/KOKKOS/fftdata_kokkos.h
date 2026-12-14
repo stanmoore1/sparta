@@ -208,7 +208,7 @@ struct FFTArrayTypes;
 template <>
 struct FFTArrayTypes<SPADeviceType> {
 
-typedef Kokkos::
+typedef SPARTA_NS::
   DualView<FFT_SCALAR*, Kokkos::LayoutRight, SPADeviceType> tdual_FFT_SCALAR_1d;
 typedef tdual_FFT_SCALAR_1d::t_dev t_FFT_SCALAR_1d;
 typedef tdual_FFT_SCALAR_1d::t_dev_um t_FFT_SCALAR_1d_um;
@@ -222,12 +222,12 @@ typedef tdual_FFT_SCALAR_2d_3::t_dev t_FFT_SCALAR_2d_3;
 typedef SPARTA_NS::DualView<FFT_SCALAR***,Kokkos::LayoutRight,SPADeviceType> tdual_FFT_SCALAR_3d;
 typedef tdual_FFT_SCALAR_3d::t_dev t_FFT_SCALAR_3d;
 
-typedef Kokkos::
+typedef SPARTA_NS::
   DualView<FFT_KOKKOS_DATA*, Kokkos::LayoutRight, SPADeviceType> tdual_FFT_DATA_1d;
 typedef tdual_FFT_DATA_1d::t_dev t_FFT_DATA_1d;
 typedef tdual_FFT_DATA_1d::t_dev_um t_FFT_DATA_1d_um;
 
-typedef Kokkos::
+typedef SPARTA_NS::
   DualView<int*, SPADeviceType::array_layout, SPADeviceType> tdual_int_64;
 typedef tdual_int_64::t_dev t_int_64;
 typedef tdual_int_64::t_dev_um t_int_64_um;
@@ -240,7 +240,7 @@ struct FFTArrayTypes<SPAHostType> {
 
 //Kspace
 
-typedef Kokkos::
+typedef SPARTA_NS::
   DualView<FFT_SCALAR*, Kokkos::LayoutRight, SPADeviceType> tdual_FFT_SCALAR_1d;
 typedef tdual_FFT_SCALAR_1d::t_host t_FFT_SCALAR_1d;
 typedef tdual_FFT_SCALAR_1d::t_host_um t_FFT_SCALAR_1d_um;
@@ -254,12 +254,12 @@ typedef tdual_FFT_SCALAR_2d_3::t_host t_FFT_SCALAR_2d_3;
 typedef SPARTA_NS::DualView<FFT_SCALAR***,Kokkos::LayoutRight,SPADeviceType> tdual_FFT_SCALAR_3d;
 typedef tdual_FFT_SCALAR_3d::t_host t_FFT_SCALAR_3d;
 
-typedef Kokkos::
+typedef SPARTA_NS::
   DualView<FFT_KOKKOS_DATA*, Kokkos::LayoutRight, SPADeviceType> tdual_FFT_DATA_1d;
 typedef tdual_FFT_DATA_1d::t_host t_FFT_DATA_1d;
 typedef tdual_FFT_DATA_1d::t_host_um t_FFT_DATA_1d_um;
 
-typedef Kokkos::
+typedef SPARTA_NS::
   DualView<int*, SPADeviceType::array_layout, SPADeviceType> tdual_int_64;
 typedef tdual_int_64::t_host t_int_64;
 typedef tdual_int_64::t_host_um t_int_64_um;

@@ -518,12 +518,16 @@ class KissFFTKokkos {
           st.p_max = kf_factor(nfft,k_factors.view_host());
       }
 
-      k_factors.template modify<SPAHostType>();
-      k_factors.template sync<SPADeviceType>();
+      // filled on the host above; say so with the named calls.  On a CPU build
+      //   SPAHostType and SPADeviceType are the same type, so the template forms
+      //   cannot tell the two sides apart (see means_host() in dual_view_kokkos.h)
+
+      k_factors.modify_host();
+      k_factors.sync_device();
       st.d_factors = k_factors.template view<DeviceType>();
 
-      k_twiddles.template modify<SPAHostType>();
-      k_twiddles.template sync<SPADeviceType>();
+      k_twiddles.modify_host();
+      k_twiddles.sync_device();
       st.d_twiddles = k_twiddles.template view<DeviceType>();
 
       return st;
