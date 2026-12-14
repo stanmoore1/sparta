@@ -106,5 +106,5 @@ void ComputeKEParticleKokkos::operator()(const int &i) const {
   const int ispecies = d_particles[i].ispecies;
   const KK_ACC_FLOAT mass = d_species[ispecies].mass;
   KK_FLOAT *v = d_particles[i].v;
-  d_vector_particle[i] = static_cast<KK_ACC_FLOAT>(0.5) * mvv2e * mass * (v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+  d_vector_particle[i] = static_cast<KK_ACC_FLOAT>(0.5) * mvv2e * mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
 }

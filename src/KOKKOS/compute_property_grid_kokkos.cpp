@@ -134,42 +134,42 @@ void ComputePropertyGridKokkos::operator()(TagComputePropertyGrid_ComputePerGrid
     else d_vector_grid[i] = 0.0;
     break;
   case XLO:
-    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = d_cells[i].lo[0];
+    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(d_cells[i].lo[0]);
     else d_vector_grid[i] = 0.0;
     break;
   case YLO:
-    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = d_cells[i].lo[1];
+    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(d_cells[i].lo[1]);
     else d_vector_grid[i] = 0.0;
     break;
   case ZLO:
-    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = d_cells[i].lo[2];
+    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(d_cells[i].lo[2]);
     else d_vector_grid[i] = 0.0;
     break;
   case XHI:
-    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = d_cells[i].hi[0];
+    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[0]);
     else d_vector_grid[i] = 0.0;
     break;
   case YHI:
-    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = d_cells[i].hi[1];
+    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[1]);
     else d_vector_grid[i] = 0.0;
     break;
   case ZHI:
-    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = d_cells[i].hi[2];
+    if (d_cinfo[i].mask & groupbit) d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[2]);
     else d_vector_grid[i] = 0.0;
     break;
   case XC:
     if (d_cinfo[i].mask & groupbit)
-      d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(0.5) * (d_cells[i].lo[0] + d_cells[i].hi[0]);
+      d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(0.5) * static_cast<KK_ACC_FLOAT>(d_cells[i].lo[0] + d_cells[i].hi[0]);
     else d_vector_grid[i] = 0.0;
     break;
   case YC:
     if (d_cinfo[i].mask & groupbit)
-      d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(0.5) * (d_cells[i].lo[1] + d_cells[i].hi[1]);
+      d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(0.5) * static_cast<KK_ACC_FLOAT>(d_cells[i].lo[1] + d_cells[i].hi[1]);
     else d_vector_grid[i] = 0.0;
     break;
   case ZC:
     if (d_cinfo[i].mask & groupbit)
-      d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(0.5) * (d_cells[i].lo[2] + d_cells[i].hi[2]);
+      d_vector_grid[i] = static_cast<KK_ACC_FLOAT>(0.5) * static_cast<KK_ACC_FLOAT>(d_cells[i].lo[2] + d_cells[i].hi[2]);
     else d_vector_grid[i] = 0.0;
     break;
   case VOL:
@@ -194,42 +194,42 @@ void ComputePropertyGridKokkos::operator()(TagComputePropertyGrid_ComputePerGrid
       else d_array_grid(i,n) = 0.0;
       break;
     case XLO:
-      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = d_cells[i].lo[0];
+      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(d_cells[i].lo[0]);
       else d_array_grid(i,n) = 0.0;
       break;
     case YLO:
-      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = d_cells[i].lo[1];
+      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(d_cells[i].lo[1]);
       else d_array_grid(i,n) = 0.0;
       break;
     case ZLO:
-      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = d_cells[i].lo[2];
+      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(d_cells[i].lo[2]);
       else d_array_grid(i,n) = 0.0;
       break;
     case XHI:
-      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = d_cells[i].hi[0];
+      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[0]);
       else d_array_grid(i,n) = 0.0;
       break;
     case YHI:
-      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = d_cells[i].hi[1];
+      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[1]);
       else d_array_grid(i,n) = 0.0;
       break;
     case ZHI:
-      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = d_cells[i].hi[2];
+      if (d_cinfo[i].mask & groupbit) d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[2]);
       else d_array_grid(i,n) = 0.0;
       break;
     case XC:
       if (d_cinfo[i].mask & groupbit)
-        d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(0.5) * (d_cells[i].lo[0] + d_cells[i].hi[0]);
+        d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(0.5) * static_cast<KK_ACC_FLOAT>(d_cells[i].lo[0] + d_cells[i].hi[0]);
       else d_array_grid(i,n) = 0.0;
       break;
     case YC:
       if (d_cinfo[i].mask & groupbit)
-        d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(0.5) * (d_cells[i].lo[1] + d_cells[i].hi[1]);
+        d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(0.5) * static_cast<KK_ACC_FLOAT>(d_cells[i].lo[1] + d_cells[i].hi[1]);
       else d_array_grid(i,n) = 0.0;
       break;
     case ZC:
       if (d_cinfo[i].mask & groupbit)
-        d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(0.5) * (d_cells[i].lo[2] + d_cells[i].hi[2]);
+        d_array_grid(i,n) = static_cast<KK_ACC_FLOAT>(0.5) * static_cast<KK_ACC_FLOAT>(d_cells[i].lo[2] + d_cells[i].hi[2]);
       else d_array_grid(i,n) = 0.0;
       break;
     case VOL:

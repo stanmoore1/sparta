@@ -181,31 +181,31 @@ void ComputeGridKokkos::operator()(TagComputeGrid_compute_per_grid_atomic<NEED_A
       a_tally(icell,k++) += mass;
       break;
     case MVX:
-      a_tally(icell,k++) += mass*v[0];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0]);
       break;
     case MVY:
-      a_tally(icell,k++) += mass*v[1];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1]);
       break;
     case MVZ:
-      a_tally(icell,k++) += mass*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     case MVXSQ:
-      a_tally(icell,k++) += mass*v[0]*v[0];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[0]);
       break;
     case MVYSQ:
-      a_tally(icell,k++) += mass*v[1]*v[1];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[1]);
       break;
     case MVZSQ:
-      a_tally(icell,k++) += mass*v[2]*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2])*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     case MVSQ:
-      a_tally(icell,k++) += mass * (v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+      a_tally(icell,k++) += mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
       break;
     case ENGROT:
-      a_tally(icell,k++) += d_particles[i].erot;
+      a_tally(icell,k++) += static_cast<KK_ACC_FLOAT>(d_particles[i].erot);
       break;
     case ENGVIB:
-      a_tally(icell,k++) += d_particles[i].evib;
+      a_tally(icell,k++) += static_cast<KK_ACC_FLOAT>(d_particles[i].evib);
       break;
     case DOFROT:
       a_tally(icell,k++) += d_species[ispecies].rotdof;
@@ -251,31 +251,31 @@ void ComputeGridKokkos::operator()(TagComputeGrid_compute_per_grid, const int &i
         d_tally(icell,k++) += mass;
         break;
       case MVX:
-        d_tally(icell,k++) += mass*v[0];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0]);
         break;
       case MVY:
-        d_tally(icell,k++) += mass*v[1];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1]);
         break;
       case MVZ:
-        d_tally(icell,k++) += mass*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       case MVXSQ:
-        d_tally(icell,k++) += mass*v[0]*v[0];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[0]);
         break;
       case MVYSQ:
-        d_tally(icell,k++) += mass*v[1]*v[1];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[1]);
         break;
       case MVZSQ:
-        d_tally(icell,k++) += mass*v[2]*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2])*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       case MVSQ:
-        d_tally(icell,k++) += mass * (v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+        d_tally(icell,k++) += mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
         break;
       case ENGROT:
-        d_tally(icell,k++) += d_particles[i].erot;
+        d_tally(icell,k++) += static_cast<KK_ACC_FLOAT>(d_particles[i].erot);
         break;
       case ENGVIB:
-        d_tally(icell,k++) += d_particles[i].evib;
+        d_tally(icell,k++) += static_cast<KK_ACC_FLOAT>(d_particles[i].evib);
         break;
       case DOFROT:
         d_tally(icell,k++) += d_species[ispecies].rotdof;

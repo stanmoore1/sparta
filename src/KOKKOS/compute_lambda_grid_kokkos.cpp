@@ -305,13 +305,13 @@ void ComputeLambdaGridKokkos::compute_per_grid_kokkos()
       KK_ACC_FLOAT sizex,sizey,sizez,sizeall;
 
       if (l_knxflag || l_knallflag)
-        sizex = (l_cells[i].hi[0] - l_cells[i].lo[0]);
+        sizex = static_cast<KK_ACC_FLOAT>(l_cells[i].hi[0] - l_cells[i].lo[0]);
 
       if (l_knyflag || l_knallflag)
-        sizey = (l_cells[i].hi[1] - l_cells[i].lo[1]);
+        sizey = static_cast<KK_ACC_FLOAT>(l_cells[i].hi[1] - l_cells[i].lo[1]);
 
       if (l_knzflag || (l_knallflag && dimension > 2))
-        sizez = (l_cells[i].hi[2] - l_cells[i].lo[2]);
+        sizez = static_cast<KK_ACC_FLOAT>(l_cells[i].hi[2] - l_cells[i].lo[2]);
 
       if (l_knallflag) {
         sizeall = sizex + sizey;
@@ -360,9 +360,9 @@ void ComputeLambdaGridKokkos::operator()(TagComputeLambdaGrid_ComputePerGrid, co
   for (int j = 0; j < nspecies; j++) {
     nrhosum += d_nrho(i,j);
     for (int k = 0; k < nspecies; k++) {
-      const KK_ACC_FLOAT dref = d_params_const(j,k).diam;
-      const KK_ACC_FLOAT tref = d_params_const(j,k).tref;
-      const KK_ACC_FLOAT omega = d_params_const(j,k).omega;
+      const KK_ACC_FLOAT dref = static_cast<KK_ACC_FLOAT>(d_params_const(j,k).diam);
+      const KK_ACC_FLOAT tref = static_cast<KK_ACC_FLOAT>(d_params_const(j,k).tref);
+      const KK_ACC_FLOAT omega = static_cast<KK_ACC_FLOAT>(d_params_const(j,k).omega);
       const KK_ACC_FLOAT mj = d_species[j].mass;
       const KK_ACC_FLOAT mk = d_species[k].mass;
       const KK_ACC_FLOAT mr = mj * mk / (mj + mk);
