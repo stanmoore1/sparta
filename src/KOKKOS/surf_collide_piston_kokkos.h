@@ -190,7 +190,9 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
       KK_POS_FLOAT *x = ip->x;
       KK_FLOAT *v = ip->v;
       KK_POS_FLOAT xwall = x[dim];
-      KK_POS_FLOAT xorig = xwall - v[dim]*(dt - dtremain);
+      const KK_POS_FLOAT dt_kk = static_cast<KK_POS_FLOAT>(dt);
+      const KK_FLOAT vwall_kk = static_cast<KK_FLOAT>(vwall);
+      KK_POS_FLOAT xorig = xwall - static_cast<KK_POS_FLOAT>(v[dim])*(dt_kk - dtremain);
       KK_FLOAT vorig = v[dim];
 
       // piston reflection: see eqs 12.30 and 12.31 in Bird 1994, p 288
@@ -203,8 +205,8 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
       KK_FLOAT uprime; KK_POS_FLOAT xprime;
 
       if (which == 0) {
-        uprime = -static_cast<KK_FLOAT>(2.0)*vwall - vorig;
-        xprime = static_cast<KK_POS_FLOAT>(2.0)*xwall - xorig + uprime*dt;
+        uprime = -static_cast<KK_FLOAT>(2.0)*vwall_kk - vorig;
+        xprime = static_cast<KK_POS_FLOAT>(2.0)*xwall - xorig + static_cast<KK_POS_FLOAT>(uprime)*dt_kk;
         if (xprime <= xwall) {
           ip = NULL;
           if (jp) {
@@ -214,8 +216,8 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
           return NULL;
         }
       } else {
-        uprime = static_cast<KK_FLOAT>(2.0)*vwall - vorig;
-        xprime = static_cast<KK_POS_FLOAT>(2.0)*xwall - xorig + uprime*dt;
+        uprime = static_cast<KK_FLOAT>(2.0)*vwall_kk - vorig;
+        xprime = static_cast<KK_POS_FLOAT>(2.0)*xwall - xorig + static_cast<KK_POS_FLOAT>(uprime)*dt_kk;
         if (xprime >= xwall) {
           ip = NULL;
           if (jp) {
@@ -226,7 +228,7 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
         }
       }
 
-      dtremain = (xprime - xwall) / uprime;
+      dtremain = (xprime - xwall) / static_cast<KK_POS_FLOAT>(uprime);
       v[dim] = uprime;
     }
 

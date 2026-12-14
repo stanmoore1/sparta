@@ -216,14 +216,14 @@ class SurfCollideAdiabaticKokkos : public SurfCollideAdiabatic {
     rand_type rand_gen = rand_pool.get_state();
 
     KK_FLOAT *v = p->v;
-    KK_FLOAT dot = MathExtraKokkos::dot3(v,norm);
+    KK_FLOAT dot = static_cast<KK_FLOAT>(MathExtraKokkos::dot3(v,norm));
 
     // tangent1/2 = surface tangential unit vectors
 
     KK_FLOAT tangent1[3],tangent2[3];
-    tangent1[0] = v[0] - dot*norm[0];
-    tangent1[1] = v[1] - dot*norm[1];
-    tangent1[2] = v[2] - dot*norm[2];
+    tangent1[0] = v[0] - dot*static_cast<KK_FLOAT>(norm[0]);
+    tangent1[1] = v[1] - dot*static_cast<KK_FLOAT>(norm[1]);
+    tangent1[2] = v[2] - dot*static_cast<KK_FLOAT>(norm[2]);
 
     // if mag(tangent1) == 0, normal collision: choose a random tangent vector
 
@@ -252,9 +252,9 @@ class SurfCollideAdiabaticKokkos : public SurfCollideAdiabatic {
     KK_FLOAT vtan1 = vmag * sqrt_f_phi * Kokkos::sin(theta);
     KK_FLOAT vtan2 = vmag * sqrt_f_phi * Kokkos::cos(theta);
 
-    v[0] = vperp*norm[0] + vtan1*tangent1[0] + vtan2*tangent2[0];
-    v[1] = vperp*norm[1] + vtan1*tangent1[1] + vtan2*tangent2[1];
-    v[2] = vperp*norm[2] + vtan1*tangent1[2] + vtan2*tangent2[2];
+    v[0] = vperp*static_cast<KK_FLOAT>(norm[0]) + vtan1*tangent1[0] + vtan2*tangent2[0];
+    v[1] = vperp*static_cast<KK_FLOAT>(norm[1]) + vtan1*tangent1[1] + vtan2*tangent2[1];
+    v[2] = vperp*static_cast<KK_FLOAT>(norm[2]) + vtan1*tangent1[2] + vtan2*tangent2[2];
 
     // p->erot and p->evib stay identical
 
