@@ -383,7 +383,7 @@ void FixAveGridKokkos::end_of_step()
             auto d_custom_vector = h_edvec[h_ewhich[n]].k_view.view_device();
 
             Kokkos::parallel_for(nglocal, SPARTA_CLASS_LAMBDA(int i) {
-              d_tally(i,k) += d_custom_vector[i];
+              d_tally(i,k) += static_cast<KK_ACC_FLOAT>(d_custom_vector[i]);
             });
 
           }
@@ -403,7 +403,7 @@ void FixAveGridKokkos::end_of_step()
             auto d_custom_vector = h_edvec[h_ewhich[n]].k_view.view_device();
 
             Kokkos::parallel_for(nglocal, SPARTA_CLASS_LAMBDA(int i) {
-              d_tally(i,k) += d_custom_vector[i];
+              d_tally(i,k) += static_cast<KK_ACC_FLOAT>(d_custom_vector[i]);
             });
 
           }
@@ -426,7 +426,7 @@ void FixAveGridKokkos::end_of_step()
             auto d_custom_array = h_edarray[h_ewhich[n]].k_view.view_device();
 
             Kokkos::parallel_for(nglocal, SPARTA_CLASS_LAMBDA(int i) {
-              d_tally(i,k) += d_custom_array(i,jm1);
+              d_tally(i,k) += static_cast<KK_ACC_FLOAT>(d_custom_array(i,jm1));
             });
 
           }
@@ -446,7 +446,7 @@ void FixAveGridKokkos::end_of_step()
             auto d_custom_array = h_edarray[h_ewhich[n]].k_view.view_device();
 
             Kokkos::parallel_for(nglocal, SPARTA_CLASS_LAMBDA(int i) {
-              d_tally(i,k) += d_custom_array(i,jm1);
+              d_tally(i,k) += static_cast<KK_ACC_FLOAT>(d_custom_array(i,jm1));
             });
 
           }

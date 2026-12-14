@@ -54,7 +54,7 @@ void ComputeTempKokkos::operator()(const int& i, double& lsum) const {  // KK_DO
   KK_FLOAT* v = d_particles[i].v;
   const int ispecies = d_particles[i].ispecies;
   const KK_ACC_FLOAT mass = d_species[ispecies].mass;
-  lsum += (v[0]*v[0] + v[1]*v[1] + v[2]*v[2]) * mass;
+  lsum += static_cast<KK_ACC_FLOAT>(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]) * mass;
 }
 
 double ComputeTempKokkos::compute_scalar_kokkos()

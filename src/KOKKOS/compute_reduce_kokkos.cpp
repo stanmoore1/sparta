@@ -309,13 +309,13 @@ int ComputeReduceKokkos::setup_values(int m)
     if (which[m] == X) {
       Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType>(0,nelements),
         KOKKOS_LAMBDA(const int i) {
-          l_values(i) = l_particles(i).x[j];
+          l_values(i) = static_cast<KK_ACC_FLOAT>(l_particles(i).x[j]);
         });
 
     } else if (which[m] == V) {
       Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType>(0,nelements),
         KOKKOS_LAMBDA(const int i) {
-          l_values(i) = l_particles(i).v[j];
+          l_values(i) = static_cast<KK_ACC_FLOAT>(l_particles(i).v[j]);
         });
 
     } else if (which[m] == KE) {
@@ -327,19 +327,19 @@ int ComputeReduceKokkos::setup_values(int m)
         KOKKOS_LAMBDA(const int i) {
           const KK_FLOAT *v = l_particles(i).v;
           l_values(i) = mvv2e * static_cast<KK_ACC_FLOAT>(0.5) * l_species(l_particles(i).ispecies).mass *
-            (v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+            static_cast<KK_ACC_FLOAT>(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
         });
 
     } else if (which[m] == EROT) {
       Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType>(0,nelements),
         KOKKOS_LAMBDA(const int i) {
-          l_values(i) = l_particles(i).erot;
+          l_values(i) = static_cast<KK_ACC_FLOAT>(l_particles(i).erot);
         });
 
     } else {
       Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType>(0,nelements),
         KOKKOS_LAMBDA(const int i) {
-          l_values(i) = l_particles(i).evib;
+          l_values(i) = static_cast<KK_ACC_FLOAT>(l_particles(i).evib);
         });
     }
 
@@ -614,7 +614,7 @@ void ComputeReduceKokkos::gather_float(ViewType d_src)
   auto l_src = d_src;
   Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType>(0,nelements),
     KOKKOS_LAMBDA(const int i) {
-      l_values(i) = l_src(i);
+      l_values(i) = static_cast<KK_ACC_FLOAT>(l_src(i));
     });
 }
 

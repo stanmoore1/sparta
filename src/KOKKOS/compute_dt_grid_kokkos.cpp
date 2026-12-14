@@ -355,9 +355,9 @@ void ComputeDtGridKokkos::operator()(TagComputeDtGrid_ComputePerGrid, const int 
   KK_ACC_FLOAT cell_dt_desired = collision_fraction*d_tau_vector(i);
 
   // cell size
-  KK_ACC_FLOAT dx = d_cells[i].hi[0] - d_cells[i].lo[0];
-  KK_ACC_FLOAT dy = d_cells[i].hi[1] - d_cells[i].lo[1];
-  KK_ACC_FLOAT dz = d_cells[i].hi[2] - d_cells[i].lo[2];
+  KK_ACC_FLOAT dx = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[0] - d_cells[i].lo[0]);
+  KK_ACC_FLOAT dy = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[1] - d_cells[i].lo[1]);
+  KK_ACC_FLOAT dz = static_cast<KK_ACC_FLOAT>(d_cells[i].hi[2] - d_cells[i].lo[2]);
 
   // cell dt based on transit time using average velocities
   KK_ACC_FLOAT dt_candidate;

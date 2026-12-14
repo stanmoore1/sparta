@@ -543,7 +543,7 @@ FixAveHistoWeightKokkos::operator()(TagFixAveHistoWeight_BinParticlesX1, const i
 {
   const int ispecies = d_particles(i).ispecies;
   if (d_match(i) && d_s2g(imix, ispecies) >= 0) {
-    bin_one(lminmax, d_particles(i).x[index], d_weights(i));
+    bin_one(lminmax, static_cast<KK_ACC_FLOAT>(d_particles(i).x[index]), d_weights(i));
   }
 }
 
@@ -554,7 +554,7 @@ FixAveHistoWeightKokkos::operator()(TagFixAveHistoWeight_BinParticlesX2, const i
                                     minmax_type::value_type& lminmax) const
 {
   if (d_match(i)) {
-    bin_one(lminmax, d_particles(i).x[index], d_weights(i));
+    bin_one(lminmax, static_cast<KK_ACC_FLOAT>(d_particles(i).x[index]), d_weights(i));
   }
 }
 
@@ -567,7 +567,7 @@ FixAveHistoWeightKokkos::operator()(TagFixAveHistoWeight_BinParticlesX3, const i
   const int ispecies = d_particles(i).ispecies;
   if (d_s2g(imix, ispecies) >= 0)
   {
-    bin_one(lminmax, d_particles(i).x[index], d_weights(i));
+    bin_one(lminmax, static_cast<KK_ACC_FLOAT>(d_particles(i).x[index]), d_weights(i));
   }
 }
 
@@ -577,7 +577,7 @@ void
 FixAveHistoWeightKokkos::operator()(TagFixAveHistoWeight_BinParticlesX4, const int i,
                                     minmax_type::value_type& lminmax) const
 {
-  bin_one(lminmax, d_particles(i).x[index], d_weights(i));
+  bin_one(lminmax, static_cast<KK_ACC_FLOAT>(d_particles(i).x[index]), d_weights(i));
 }
 
 /* ------------------------------------------------------------------------- */
@@ -588,7 +588,7 @@ FixAveHistoWeightKokkos::operator()(TagFixAveHistoWeight_BinParticlesV1, const i
 {
   const int ispecies = d_particles(i).ispecies;
   if (d_match(i) && d_s2g(imix, ispecies) >= 0) {
-    bin_one(lminmax, d_particles(i).v[index], d_weights(i));
+    bin_one(lminmax, static_cast<KK_ACC_FLOAT>(d_particles(i).v[index]), d_weights(i));
   }
 }
 
@@ -599,7 +599,7 @@ FixAveHistoWeightKokkos::operator()(TagFixAveHistoWeight_BinParticlesV2, const i
                                     minmax_type::value_type& lminmax) const
 {
   if (d_match(i)) {
-    bin_one(lminmax, d_particles(i).v[index], d_weights(i));
+    bin_one(lminmax, static_cast<KK_ACC_FLOAT>(d_particles(i).v[index]), d_weights(i));
   }
 }
 
@@ -611,7 +611,7 @@ FixAveHistoWeightKokkos::operator()(TagFixAveHistoWeight_BinParticlesV3, const i
 {
   const int ispecies = d_particles(i).ispecies;
   if (d_s2g(imix, ispecies) >= 0) {
-    bin_one(lminmax, d_particles(i).v[index], d_weights(i));
+    bin_one(lminmax, static_cast<KK_ACC_FLOAT>(d_particles(i).v[index]), d_weights(i));
   }
 }
 
@@ -621,5 +621,5 @@ void
 FixAveHistoWeightKokkos::operator()(TagFixAveHistoWeight_BinParticlesV4, const int i,
                                     minmax_type::value_type& lminmax) const
 {
-  bin_one(lminmax, d_particles(i).v[index], d_weights(i));
+  bin_one(lminmax, static_cast<KK_ACC_FLOAT>(d_particles(i).v[index]), d_weights(i));
 }
