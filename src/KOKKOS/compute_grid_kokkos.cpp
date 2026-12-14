@@ -165,7 +165,7 @@ void ComputeGridKokkos::operator()(TagComputeGrid_compute_per_grid_atomic<NEED_A
   KK_FLOAT* v = d_particles[i].v;
 
   if (cellmass) a_tally(icell,cellmass) += mass;
-  if (cellcount) a_tally(icell,cellcount) += static_cast<KK_FLOAT>(1.0);
+  if (cellcount) a_tally(icell,cellcount) += static_cast<KK_ACC_FLOAT>(1.0);
 
   // loop has all possible values particle needs to accumulate
   // subset defined by user values are indexed by accumulate vector

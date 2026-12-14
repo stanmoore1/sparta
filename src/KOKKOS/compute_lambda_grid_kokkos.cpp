@@ -371,13 +371,13 @@ void ComputeLambdaGridKokkos::operator()(TagComputeLambdaGrid_ComputePerGrid, co
         if (lambdaflag)
           d_lambdainv(i,j) += (static_cast<KK_ACC_FLOAT>(MY_PI) * Kokkos::sqrt (1+mj/mk) * Kokkos::pow(dref,static_cast<KK_ACC_FLOAT>(2.0)) * d_nrho(i,k));
         if (tauflag)
-          d_tauinv(i,j) += (2.0 * Kokkos::pow(dref,2.0) * d_nrho(i,k) * Kokkos::sqrt (2.0 * MY_PI * boltz * tref / mr));
+          d_tauinv(i,j) += (static_cast<KK_ACC_FLOAT>(2.0) * Kokkos::pow(dref,static_cast<KK_ACC_FLOAT>(2.0)) * d_nrho(i,k) * Kokkos::sqrt (static_cast<KK_ACC_FLOAT>(2.0) * static_cast<KK_ACC_FLOAT>(MY_PI) * boltz * tref / mr));
       } else {
         if (lambdaflag)
           d_lambdainv(i,j) += (static_cast<KK_ACC_FLOAT>(MY_PI) * Kokkos::sqrt (1+mj/mk) * Kokkos::pow(dref,static_cast<KK_ACC_FLOAT>(2.0)) * d_nrho(i,k) * Kokkos::pow(tref/d_temp[i],omega-static_cast<KK_ACC_FLOAT>(0.5)));
 
         if (tauflag)
-          d_tauinv(i,j) += (2.0 * Kokkos::pow(dref,2.0) * d_nrho(i,k) * Kokkos::sqrt (2.0 * MY_PI * boltz * tref / mr) * Kokkos::pow(d_temp[i]/tref,1.0-omega));
+          d_tauinv(i,j) += (static_cast<KK_ACC_FLOAT>(2.0) * Kokkos::pow(dref,static_cast<KK_ACC_FLOAT>(2.0)) * d_nrho(i,k) * Kokkos::sqrt (static_cast<KK_ACC_FLOAT>(2.0) * static_cast<KK_ACC_FLOAT>(MY_PI) * boltz * tref / mr) * Kokkos::pow(d_temp[i]/tref,static_cast<KK_ACC_FLOAT>(1.0)-omega));
       }
     }
   }

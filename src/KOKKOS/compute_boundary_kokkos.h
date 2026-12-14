@@ -97,7 +97,7 @@ void boundary_tally_kk(KK_POS_FLOAT dtremain,
 
   if (istyle == PERIODIC) {
     for (int m = 0; m < nvalue; m++) {
-      if (d_which[m] == NUM) a_myarray(iface,k++) += static_cast<KK_FLOAT>(1.0);
+      if (d_which[m] == NUM) a_myarray(iface,k++) += static_cast<KK_ACC_FLOAT>(1.0);
       else if (d_which[m] == NUMWT) a_myarray(iface,k++) += weight;
       else k++;
     }

@@ -80,7 +80,7 @@ class ComputeGasReactionGridKokkos : public ComputeGasReactionGrid, public Kokko
       d_array_grid(icell,icol) += static_cast<KK_ACC_FLOAT>(1.0);
     } else {   // SELECT
       int icol = d_reaction2col(reaction);
-      if (icol >= 0) d_array_grid(icell,icol) += static_cast<KK_FLOAT>(1.0);
+      if (icol >= 0) d_array_grid(icell,icol) += static_cast<KK_ACC_FLOAT>(1.0);
     }
   }
 

@@ -526,9 +526,9 @@ void FixEmitFaceKokkos::operator()(TagFixEmitFace_perform_task, const int &i, in
         x[0] = lo[0] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[0]-lo[0]);
         if (axisymmetric)
           x[1] = Kokkos::sqrt(lo[1]*lo[1] +
-                      rand_gen.drand() * (hi[1]*hi[1]-lo[1]*lo[1]));
+                      static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[1]*hi[1]-lo[1]*lo[1]));
         else x[1] = lo[1] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[1]-lo[1]);
-        if (dimension == 3) x[2] = lo[2] + rand_gen.drand() * (hi[2]-lo[2]);
+        if (dimension == 3) x[2] = lo[2] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[2]-lo[2]);
         else x[2] = 0.0;
 
         if (region_flag &&
@@ -581,9 +581,9 @@ void FixEmitFaceKokkos::operator()(TagFixEmitFace_perform_task, const int &i, in
       x[0] = lo[0] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[0]-lo[0]);
       if (axisymmetric)
         x[1] = Kokkos::sqrt(lo[1]*lo[1] +
-                    rand_gen.drand() * (hi[1]*hi[1]-lo[1]*lo[1]));
+                    static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[1]*hi[1]-lo[1]*lo[1]));
       else x[1] = lo[1] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[1]-lo[1]);
-      if (dimension == 3) x[2] = lo[2] + rand_gen.drand() * (hi[2]-lo[2]);
+      if (dimension == 3) x[2] = lo[2] + static_cast<KK_POS_FLOAT>(rand_gen.drand()) * (hi[2]-lo[2]);
       else x[2] = 0.0;
 
       if (region_flag &&
