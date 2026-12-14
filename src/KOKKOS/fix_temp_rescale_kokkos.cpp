@@ -117,10 +117,10 @@ void FixTempRescaleKokkos::operator()(TagFixTempRescale_end_of_step_no_average, 
     v = d_particles[ip].v;
 
     totmass += mass;
-    mvx += mass*v[0];
-    mvy += mass*v[1];
-    mvz += mass*v[2];
-    mvsq += mass * (v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    mvx += mass*static_cast<KK_ACC_FLOAT>(v[0]);
+    mvy += mass*static_cast<KK_ACC_FLOAT>(v[1]);
+    mvz += mass*static_cast<KK_ACC_FLOAT>(v[2]);
+    mvsq += mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
   }
 
   // COM velocity of particles in grid cell
@@ -138,6 +138,10 @@ void FixTempRescaleKokkos::operator()(TagFixTempRescale_end_of_step_no_average, 
   // vscale = scale factor for thermal velocity components
 
   const KK_ACC_FLOAT vscale = (t_current <= static_cast<KK_ACC_FLOAT>(0.0)) ? static_cast<KK_ACC_FLOAT>(1.0) : Kokkos::sqrt(t_target/t_current);
+  const KK_FLOAT vscale_kk = static_cast<KK_FLOAT>(vscale);
+  const KK_FLOAT vxcom_kk = static_cast<KK_FLOAT>(vxcom);
+  const KK_FLOAT vycom_kk = static_cast<KK_FLOAT>(vycom);
+  const KK_FLOAT vzcom_kk = static_cast<KK_FLOAT>(vzcom);
 
   // 2nd pass: loop over particles in cell
   // rescale thermal velocity components
@@ -148,9 +152,9 @@ void FixTempRescaleKokkos::operator()(TagFixTempRescale_end_of_step_no_average, 
     const KK_ACC_FLOAT mass = d_species[ispecies].mass;
     v = d_particles[ip].v;
 
-    v[0] = vscale*(v[0]-vxcom) + vxcom;
-    v[1] = vscale*(v[1]-vycom) + vycom;
-    v[2] = vscale*(v[2]-vzcom) + vzcom;
+    v[0] = vscale_kk*(v[0]-vxcom_kk) + vxcom_kk;
+    v[1] = vscale_kk*(v[1]-vycom_kk) + vycom_kk;
+    v[2] = vscale_kk*(v[2]-vzcom_kk) + vzcom_kk;
   }
 }
 
@@ -254,10 +258,10 @@ void FixTempRescaleKokkos::operator()(TagFixTempRescale_end_of_step_average1, co
     v = d_particles[ip].v;
 
     totmass += mass;
-    mvx += mass*v[0];
-    mvy += mass*v[1];
-    mvz += mass*v[2];
-    mvsq += mass * (v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    mvx += mass*static_cast<KK_ACC_FLOAT>(v[0]);
+    mvy += mass*static_cast<KK_ACC_FLOAT>(v[1]);
+    mvz += mass*static_cast<KK_ACC_FLOAT>(v[2]);
+    mvsq += mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
   }
 
   // t_one = thermal T of particles in the cell
@@ -270,9 +274,9 @@ void FixTempRescaleKokkos::operator()(TagFixTempRescale_end_of_step_average1, co
     const KK_ACC_FLOAT invtotmass = static_cast<KK_ACC_FLOAT>(1.0)/totmass;
     t_one = mvsq - (mvx*mvx + mvy*mvy + mvz*mvz)*invtotmass;
     t_one *= tprefactor/count;
-    d_vcom(icell,0) = mvx * invtotmass;
-    d_vcom(icell,1) = mvy * invtotmass;
-    d_vcom(icell,2) = mvz * invtotmass;
+    d_vcom(icell,0) = static_cast<KK_FLOAT>(mvx * invtotmass);
+    d_vcom(icell,1) = static_cast<KK_FLOAT>(mvy * invtotmass);
+    d_vcom(icell,2) = static_cast<KK_FLOAT>(mvz * invtotmass);
 
   } else {
     t_one = t_target;
@@ -297,6 +301,7 @@ void FixTempRescaleKokkos::operator()(TagFixTempRescale_end_of_step_average2, co
 
   const int count = d_cellcount[icell];
   if (count == 0) return;
+  const KK_FLOAT vscale_kk = static_cast<KK_FLOAT>(vscale);
 
   // loop over particles in cell
   // rescale thermal velocity components
@@ -307,8 +312,8 @@ void FixTempRescaleKokkos::operator()(TagFixTempRescale_end_of_step_average2, co
     const KK_ACC_FLOAT mass = d_species[ispecies].mass;
     KK_FLOAT* v = d_particles[ip].v;
 
-    v[0] = vscale*(v[0]-d_vcom(icell,0)) + d_vcom(icell,0);
-    v[1] = vscale*(v[1]-d_vcom(icell,1)) + d_vcom(icell,1);
-    v[2] = vscale*(v[2]-d_vcom(icell,2)) + d_vcom(icell,2);
+    v[0] = vscale_kk*(v[0]-d_vcom(icell,0)) + d_vcom(icell,0);
+    v[1] = vscale_kk*(v[1]-d_vcom(icell,1)) + d_vcom(icell,1);
+    v[2] = vscale_kk*(v[2]-d_vcom(icell,2)) + d_vcom(icell,2);
   }
 }
