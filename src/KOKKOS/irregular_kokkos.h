@@ -22,6 +22,8 @@ namespace SPARTA_NS {
 
 struct TagIrregularPackBuffer{};
 
+struct TagIrregularPackBufferBatch{};
+
 struct TagIrregularUnpackBufferSelf{};
 
 class IrregularKokkos : public Irregular {
@@ -30,11 +32,13 @@ class IrregularKokkos : public Irregular {
   IrregularKokkos(class SPARTA *);
   ~IrregularKokkos();
   int create_data_uniform(int, int *, int sort = 0);
-  int augment_data_uniform(int, int *);
   void exchange_uniform(DAT::t_char_1d, int, char *, DAT::t_char_1d);
 
   KOKKOS_INLINE_FUNCTION
   void operator()(TagIrregularPackBuffer, const int&) const;
+
+  KOKKOS_INLINE_FUNCTION
+  void operator()(TagIrregularPackBufferBatch, const int&) const;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(TagIrregularUnpackBufferSelf, const int&) const;
@@ -55,9 +59,21 @@ class IrregularKokkos : public Irregular {
   DAT::t_char_1d d_sendbuf;
   DAT::t_char_1d d_recvbuf;
   DAT::t_char_1d d_buf;
-  HAT::t_char_1d h_recvbuf;
-  HAT::t_char_1d h_buf;
+  t_char_1d_pinned h_recvbuf;
+  t_char_1d_pinned h_buf;
   int nbytes;
+
+  // batched send path (global comm/batch yes)
+  // all outgoing messages are packed by one kernel into d_batchbuf,
+  //   message isend occupying a contiguous slice in index_send order,
+  //   then every message is posted with MPI_Isend
+
+  DAT::t_char_1d d_batchbuf;
+  t_char_1d_pinned h_batchbuf;
+  char *batch_sendptr;         // d_batchbuf, or h_batchbuf if not GPU-aware
+
+  void pack_batch();
+  void augment_plan_uniform(int, int *) override;
 };
 
 }

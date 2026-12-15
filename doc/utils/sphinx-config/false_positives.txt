@@ -48,11 +48,13 @@ Bartel
 barye
 Beckerle
 benchmarking
+bigbig
 bigint
 bilinear
 bisectioning
 bitrate
 bitrates
+bitwise
 blanchedalmond
 blueviolet
 boxcolor
@@ -329,6 +331,7 @@ Kx
 Kz
 Labelle
 Lampis
+latencies
 lavenderblush
 lawngreen
 ld
