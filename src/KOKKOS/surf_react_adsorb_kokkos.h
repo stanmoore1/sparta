@@ -770,7 +770,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     KK_FLOAT theta_f = 0.0, phi_f = 0.0;
     KK_FLOAT P = 0.0;
 
-    while (static_cast<KK_FLOAT>(rg.drand()) > P) {
+    while (static_cast<KK_FLOAT>(drand_open(rg)) > P) {
       theta_f = static_cast<KK_FLOAT>(MathConst::MY_PI2) * static_cast<KK_FLOAT>(rg.drand());
       P = Kokkos::pow(Kokkos::cos( theta_f - theta_peak ),cos_theta_pow) * Kokkos::sin(theta_f);
       if (double_flag) {
@@ -787,7 +787,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     }
 
     P = 0.0;
-    while (static_cast<KK_FLOAT>(rg.drand()) > P) {
+    while (static_cast<KK_FLOAT>(drand_open(rg)) > P) {
       phi_f = phi_peak + static_cast<KK_FLOAT>(MathConst::MY_PI) * (2*static_cast<KK_FLOAT>(rg.drand()) - 1);
       P = Kokkos::pow(Kokkos::cos( static_cast<KK_FLOAT>(0.5)*(phi_f - phi_peak) ),cos_phi_pow);
     }
@@ -817,7 +817,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
 
     KK_FLOAT v_f_mag = 0.0;
     P = 0.0;
-    while (static_cast<KK_FLOAT>(rg.drand()) > P) {
+    while (static_cast<KK_FLOAT>(drand_open(rg)) > P) {
       v_f_mag = v_f_max + 3 * var_alpha * ( 2 * static_cast<KK_FLOAT>(rg.drand()) - 1 );
       P = v_f_mag*v_f_mag*v_f_mag/(f_max) *
         Kokkos::exp(-(v_f_mag - v_f_avg)*(v_f_mag - v_f_avg)/(var_alpha_sq));
@@ -950,7 +950,7 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
       phi_i = Kokkos::atan2(tan2,tan1);
       KK_FLOAT v_mag = Kokkos::sqrt(vperp*vperp + vtan1*vtan1 + vtan2*vtan2);
       KK_FLOAT P = 0;
-      while (static_cast<KK_FLOAT>(rg.drand()) > P) {
+      while (static_cast<KK_FLOAT>(drand_open(rg)) > P) {
         phi_f = static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rg.drand());
         psi_f = static_cast<KK_FLOAT>(Kokkos::acos(static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand()
           static_cast<double>(rg.drand())));  // KK_DOUBLE: 1 - drand() can round to 0 in float
@@ -995,10 +995,15 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
     KK_FLOAT r_vib,cos_theta_vib,A_vib,X_vib,evib_mag,evib_val;
     if (vibstyle_ == SRA_KK::NONE || vibdof < 2) p->evib = 0.0;
     else if (vibstyle_ == SRA_KK::DISCRETE && vibdof == 2) {
-      KK_FLOAT evib_star = static_cast<KK_FLOAT>(-Kokkos::log(static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand()
-        static_cast<double>(rg.drand()) *  // KK_DOUBLE: 1 - drand()
-        (static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand() can round in float
-         Kokkos::exp(-boltz_*static_cast<double>(d_species[ispecies].vibtemp[0])))));  // KK_DOUBLE: 1 - drand()
+      // evib_star = random energy within the incident vibrational level,
+      //   Boltzmann distributed at twall over [0,k*vibtemp), as in
+      //   SurfCollideCLL::cll()
+
+      KK_FLOAT evib_star = static_cast<KK_FLOAT>(
+        -Kokkos::log(static_cast<double>(1.0) - static_cast<double>(rg.drand()) *  // KK_DOUBLE: 1 - drand()
+             (static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand() can round in float
+              static_cast<double>(Kokkos::exp(-d_species[ispecies].vibtemp[0]/twall)))) *  // KK_DOUBLE: 1 - drand()
+        boltz_ * static_cast<double>(twall));  // KK_DOUBLE: 1 - drand() can round in float
       evib_val = p->evib + evib_star;
       evib_mag = Kokkos::sqrt(evib_val*(1-acc_vib)/(boltz_kk*twall));
       r_vib = Kokkos::sqrt(-acc_vib*Kokkos::log(static_cast<KK_FLOAT>(drand_open(rg))));

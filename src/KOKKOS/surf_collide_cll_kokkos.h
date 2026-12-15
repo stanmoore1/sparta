@@ -293,7 +293,7 @@ class SurfCollideCLLKokkos : public SurfCollideCLL {
       KK_FLOAT v_mag = Kokkos::sqrt(vperp*vperp + vtan1*vtan1 + vtan2*vtan2);
 
       KK_FLOAT P = 0;
-      while (static_cast<KK_FLOAT>(rand_gen.drand()) > P) {
+      while (static_cast<KK_FLOAT>(drand_open(rand_gen)) > P) {
         phi_f = static_cast<KK_FLOAT>(MathConst::MY_2PI)*static_cast<KK_FLOAT>(rand_gen.drand());
         psi_f = static_cast<KK_FLOAT>(Kokkos::acos(static_cast<double>(1.0) -  // KK_DOUBLE: 1 - drand()
           static_cast<double>(rand_gen.drand())));  // KK_DOUBLE: 1 - drand() can round to 0 in float

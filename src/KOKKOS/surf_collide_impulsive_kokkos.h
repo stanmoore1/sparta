@@ -272,7 +272,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
     // theta_f calculation
 
-    while (static_cast<KK_FLOAT>(rand_gen.drand()) > P) {
+    while (static_cast<KK_FLOAT>(drand_open(rand_gen)) > P) {
       theta_f = static_cast<KK_FLOAT>(MathConst::MY_PI2) * static_cast<KK_FLOAT>(rand_gen.drand());
       P = Kokkos::pow(Kokkos::cos( theta_f - theta_peak_kk ),static_cast<KK_FLOAT>(cos_theta_pow)) * Kokkos::sin(theta_f);
       if (double_flag) {
@@ -292,7 +292,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
     // phi_f calculations
 
     P = 0.0;
-    while (static_cast<KK_FLOAT>(rand_gen.drand()) > P) {
+    while (static_cast<KK_FLOAT>(drand_open(rand_gen)) > P) {
       phi_f = phi_peak + static_cast<KK_FLOAT>(MathConst::MY_PI) * (2*static_cast<KK_FLOAT>(rand_gen.drand()) - 1);
       P = Kokkos::pow(Kokkos::cos( static_cast<KK_FLOAT>(0.5)*(phi_f - phi_peak) ),static_cast<KK_FLOAT>(cos_phi_pow));
     }
@@ -323,7 +323,7 @@ class SurfCollideImpulsiveKokkos : public SurfCollideImpulsive {
 
     KK_FLOAT v_f_mag;
     P = 0.0;
-    while (static_cast<KK_FLOAT>(rand_gen.drand()) > P) {
+    while (static_cast<KK_FLOAT>(drand_open(rand_gen)) > P) {
       v_f_mag = v_f_max + 3 * static_cast<KK_FLOAT>(var_alpha) * ( 2 * static_cast<KK_FLOAT>(rand_gen.drand()) - 1 );
       P = v_f_mag*v_f_mag*v_f_mag/(f_max) *
         Kokkos::exp(-(v_f_mag - v_f_avg)*(v_f_mag - v_f_avg)/(var_alpha_sq_kk));
