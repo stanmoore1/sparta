@@ -136,6 +136,7 @@ class DatamaskAudit {
   bool active;
 
   void rebaseline(unsigned int mask);
+  void rebaseline_entry(size_t i);
 };
 
 #endif    // SPARTA_KOKKOS_DEBUG_SYNC

@@ -133,14 +133,41 @@ void SPARTA_NS::datamask_audit_note_copy(const void *device_data)
 
 /* ---------------------------------------------------------------------- */
 
+static void collect(SPARTA *sparta, std::vector<DatamaskAudit::Array> &out);
+
+/* ---------------------------------------------------------------------- */
+
 void DatamaskAudit::rebaseline_one(const void *device_data)
 {
   if (!active || !device_data) return;
   for (size_t i = 0; i < arrays.size(); i++) {
     if (arrays[i].data != (const char *) device_data || before[i].empty()) continue;
-    before[i].assign(arrays[i].data, arrays[i].data + arrays[i].bytes);
+    rebaseline_entry(i);
     return;
   }
+}
+
+/* ----------------------------------------------------------------------
+   Take entry I's snapshot again, from the array as it is now.  The pointer
+   recorded when the style started is not enough: a style that grows an array
+   in the middle -- FixEmitFaceKokkos::perform_task() calls grow() before its
+   sync -- frees the old buffer, and copying from it reads freed memory, which
+   crashed once the allocator handed the pages back.  Find the array among the
+   live ones by bit and address, as report() does, and drop the snapshot when
+   it is gone or has changed size; report() then has nothing to compare, which
+   is what a reallocation means anyway.
+------------------------------------------------------------------------- */
+
+void DatamaskAudit::rebaseline_entry(size_t i)
+{
+  std::vector<Array> now;
+  collect(sparta, now);
+  for (const auto &n : now)
+    if (n.bit == arrays[i].bit && n.data == arrays[i].data && n.bytes == arrays[i].bytes) {
+      before[i].assign(n.data, n.data + n.bytes);
+      return;
+    }
+  before[i].clear();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -150,9 +177,7 @@ void DatamaskAudit::rebaseline(unsigned int mask)
   if (!active) return;
   for (size_t i = 0; i < arrays.size(); i++) {
     if (!(mask & arrays[i].bit) || before[i].empty()) continue;
-    // the array may have moved or changed size since the snapshot
-    if (!arrays[i].data) continue;
-    before[i].assign(arrays[i].data, arrays[i].data + arrays[i].bytes);
+    rebaseline_entry(i);
   }
 }
 
