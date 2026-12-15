@@ -33,7 +33,7 @@
 # dissociation energy (within 0.2% of the published values).  An
 # endothermic reaction cannot proceed below its endothermicity, so where
 # a published activation energy lies below the endothermicity it is
-# raised to it (noted per reaction; at most 442 K).
+# raised to it (noted per reaction; at most 379 K).
 #
 # Forward Arrhenius rates from the Park air chemistry set.  Every reaction
 # was checked against the window of temperature exponents for which the
@@ -241,10 +241,11 @@ E B 0.0 0.0 0.0 0.0 0.0
 # exponent satisfies the TCE bounds where possible - plus a detailed-balance
 # B reverse.  Refits within bounds (matched at 15000 K) are noted.
 
-# published activation energy 4.832e-19 J raised to the endothermicity
-# (+442 K, -4.3% in the rate at 10000 K)
+# Park 1993 (Table 2) and Boyd 2007 (Table II) give 35,500 K (4.9013e-19 J),
+# just above the endothermicity (35,440 K); the legacy file had 35,000 K
+# (4.832e-19 J), a transcription error
 NO+ + N --> O + N2+
-E A 0.0 4.89303e-19 1.1956e-16 0.0 -4.89303e-19
+E A 0.0 4.9013e-19 1.1956e-16 0.0 -4.89303e-19
 
 N2+ + O --> N + NO+
 E B 0.0 0.0 0.0 0.0 0.0
@@ -264,8 +265,13 @@ E A 0.0 0.0 3.9708e-18 -0.710 1.74851e-19
 NO+ + N --> N2 + O+
 E B 0.0 0.0 0.0 0.0 0.0
 
+# Boyd and Gokcen 1994 (AIAA J. 32, 1828, Table 1, reaction 11b) give
+# 3.04e-18 T^+0.29; the legacy file had T^-0.29, a sign error.  The
+# published eta = 0.29 exceeds the upper bound 1 - omega = 0.215 of the
+# O2,N+ pair; refit to eta = 0.21 matched at 15000 K (deviation < 6% over
+# 8000-30000 K)
 O2 + N+ --> O + NO+
-E A 0.0 0.0 3.040e-18 -0.29 1.06564e-18
+E A 0.0 0.0 6.5609e-18 0.21 1.06564e-18
 
 NO+ + O --> O2 + N+
 E B 0.0 0.0 0.0 0.0 0.0
