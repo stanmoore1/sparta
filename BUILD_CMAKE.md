@@ -89,8 +89,9 @@ before running cmake.
     Setting it replaces the defaults (`-DSPARTA_GZIP`); to add flags, set
     SPARTA_CXX_COMPILE_FLAGS instead.
 * SPARTA_SIZES
-  * Integer sizes, as described in `src/spatype.h`: smallbig (the default)
-    or bigbig, for more than ~2 billion grid cells.
+  * Integer sizes, as described in `src/spatype.h`: small, big (the default)
+    or bigbig, for more than ~2 billion grid cells; the same as
+    `-DSPARTA_SMALL`, `-DSPARTA_BIG` or `-DSPARTA_BIGBIG` in a make build.
 * SPARTA_LIST_PKGS
   * Print the SPARTA packages and exit.
 * SPARTA_LIST_TPLS

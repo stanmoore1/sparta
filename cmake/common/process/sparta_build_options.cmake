@@ -297,8 +297,12 @@ set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS ${SPARTA_CXX_COMPILE_FLAGS}
 # ################### END   COMBINE CXX FLAGS ####################
 
 # ################### BEGIN PROCESS INTEGER SIZES ####################
-# as in LAMMPS: SPARTA_SIZES is smallbig or bigbig, in either case, and
-# adds -DSPARTA_SMALLBIG or -DSPARTA_BIGBIG (see src/spatype.h)
+# SPARTA_SIZES is small, big (default) or bigbig, in either case, as the
+# -DSPARTA_SMALL, -DSPARTA_BIG or -DSPARTA_BIGBIG of a make build (see
+# src/spatype.h), and adds that flag.  A size flag given directly in
+# SPARTA_CXX_COMPILE_FLAGS or SPARTA_DEFAULT_CXX_COMPILE_FLAGS, the older
+# way, is accepted when it agrees
+string(TOUPPER "${SPARTA_SIZES}" SPARTA_SIZES_UPPER)
 string(TOLOWER "${SPARTA_SIZES}" SPARTA_SIZES_LOWER)
 list(FIND SPARTA_SIZES_VALUES "${SPARTA_SIZES_LOWER}" SPARTA_SIZES_INDEX)
 if(SPARTA_SIZES_INDEX LESS 0)
@@ -306,8 +310,26 @@ if(SPARTA_SIZES_INDEX LESS 0)
   message(FATAL_ERROR "Invalid value '${SPARTA_SIZES}' for option SPARTA_SIZES; "
                       "possible values are: ${SPARTA_SIZES_LIST}")
 endif()
-string(TOUPPER ${SPARTA_SIZES} SPARTA_SIZES)
-list(APPEND SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DSPARTA_${SPARTA_SIZES})
+set(SPARTA_SIZE_FLAGS ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
+list(FILTER SPARTA_SIZE_FLAGS INCLUDE REGEX "^-DSPARTA_(SMALL|BIG|BIGBIG)$")
+list(REMOVE_DUPLICATES SPARTA_SIZE_FLAGS)
+list(LENGTH SPARTA_SIZE_FLAGS SPARTA_NSIZE_FLAGS)
+if(SPARTA_NSIZE_FLAGS GREATER 1)
+  message(FATAL_ERROR "Conflicting integer size flags ${SPARTA_SIZE_FLAGS}: "
+                      "set only SPARTA_SIZES")
+elseif(SPARTA_NSIZE_FLAGS EQUAL 1)
+  # the default SPARTA_SIZES=big yields to an explicit flag
+  if(NOT SPARTA_SIZE_FLAGS STREQUAL "-DSPARTA_${SPARTA_SIZES_UPPER}"
+     AND NOT SPARTA_SIZES_UPPER STREQUAL "BIG")
+    message(FATAL_ERROR "SPARTA_SIZES=${SPARTA_SIZES} conflicts with "
+                        "${SPARTA_SIZE_FLAGS} in the compile flags")
+  endif()
+  string(REPLACE "-DSPARTA_" "" SPARTA_SIZES_USED "${SPARTA_SIZE_FLAGS}")
+  string(TOLOWER "${SPARTA_SIZES_USED}" SPARTA_SIZES_USED)
+else()
+  list(APPEND SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DSPARTA_${SPARTA_SIZES_UPPER})
+  set(SPARTA_SIZES_USED ${SPARTA_SIZES_LOWER})
+endif()
 # ################### END   PROCESS INTEGER SIZES ####################
 
 if(BUILD_MPI)

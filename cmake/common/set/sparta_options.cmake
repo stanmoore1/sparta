@@ -55,8 +55,8 @@ sparta_option(BUILD_PNG "Enable or disable PNG TPL. Default: OFF." OFF
 sparta_option(BUILD_VTK "Enable or disable VTK TPL. Default: OFF." OFF
               SPARTA_BUILD_TPL_LIST)
 
-set(SPARTA_SIZES "smallbig" CACHE STRING "SPARTA integer sizes (smallbig: 64-bit #particles #timesteps, bigbig: also 64-bit grid cell and surface IDs)")
-set(SPARTA_SIZES_VALUES smallbig bigbig)
+set(SPARTA_SIZES "big" CACHE STRING "SPARTA integer sizes (small: all 32-bit, big: 64-bit #particles #timesteps, bigbig: also 64-bit grid cell and surface IDs)")
+set(SPARTA_SIZES_VALUES small big bigbig)
 set_property(CACHE SPARTA_SIZES PROPERTY STRINGS ${SPARTA_SIZES_VALUES})
 
 set(FFT "OFF" CACHE STRING "Select a FFT TPL from FFTW3, MKL, or KISS. Default: KISS.")

@@ -897,7 +897,7 @@ at the same level.  The per-level Nx,Ny,Nz values are defined by the
 As described below, each child cell is assigned an ID which encodes
 the cell's logical position within in the hierarchical grid, as a
 32-bit or 64-bit unsigned integer ID.  The precision is set by the
--DSPARTA\_SMALLBIG or -DSPARTA\_BIGBIG compiler switch, as
+-DSPARTA\_BIG or -DSPARTA\_SMALL or -DSPARTA\_BIGBIG compiler switch, as
 described in `Section 2.2 <Section_start.html#start_2>`_.  The number of
 grid levels that can be used depends on this precision and the
 resolution of the grid at each level.  For example, in a 3d

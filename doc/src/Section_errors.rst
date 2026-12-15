@@ -449,7 +449,7 @@ Errors:
 
 *Cell ID has too many bits*
    Cell IDs must fit in 32 bits (SPARTA small integer) or 64 bits (SPARTA
-   big integer), as specified by the -DSPARTA\_SMALLBIG or
+   big integer), as specified by the -DSPARTA\_SMALL, -DSPARTA\_BIG, or
    -DSPARTA\_BIGBIG options in the low-level Makefile used to build
    SPARTA.  See Section 2.2 of the manual for details.  And see Section
    4.8 for details on how cell IDs are formatted.
@@ -1778,7 +1778,7 @@ Errors:
 
 *Too big a timestep*
    Reset\_timestep timestep value must fit in a SPARTA big integer, as
-   specified by the -DSPARTA\_SMALLBIG or -DSPARTA\_BIGBIG
+   specified by the -DSPARTA\_SMALL, -DSPARTA\_BIG, or -DSPARTA\_BIGBIG
    options in the low-level Makefile used to build SPARTA.  See
    Section 2.2 of the manual for details.
 
@@ -1788,7 +1788,7 @@ Errors:
 
 *Too many timesteps*
    The cumulative timesteps must fit in a SPARTA big integer, as as
-   specified by the -DSPARTA\_SMALLBIG or -DSPARTA\_BIGBIG
+   specified by the -DSPARTA\_SMALL, -DSPARTA\_BIG, or -DSPARTA\_BIGBIG
    options in the low-level Makefile used to build SPARTA.  See Section
    2.2 of the manual for details.
 
