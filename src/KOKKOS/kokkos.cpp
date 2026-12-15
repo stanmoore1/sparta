@@ -49,6 +49,20 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
   MPI_Comm_rank(world,&me);
   if (me == 0) error->message(FLERR,"KOKKOS mode is enabled");
 
+  // precision
+
+  if (me == 0) {
+#if defined(SPARTA_KOKKOS_SINGLE_SINGLE)
+    const char *prec = "single";
+#elif defined(SPARTA_KOKKOS_SINGLE_DOUBLE)
+    const char *prec = "mixed";
+#else
+    const char *prec = "double";
+#endif
+    if (screen) fprintf(screen,"  using %s precision\n",prec);
+    if (logfile) fprintf(logfile,"  using %s precision\n",prec);
+  }
+
   // process any command-line args that invoke Kokkos settings
 
   ngpus = 0;
@@ -178,7 +192,6 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
   prewrap = 1;
   auto_sync = 1;
   gpu_aware_flag = 1;
-  comm_batch_flag = 1;
 
   if (ngpus > 0) {
     comm_serial = 0;
@@ -208,8 +221,16 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
     //   There is no host/device transfer to avoid here, so the device path
     //   only adds the irregular-comm plan rebuild.  Users can still ask for
     //   it with "package kokkos comm threaded".
+    //
+    //   That holds only when the host and device particle views share memory.
+    //   In mixed and single precision they do not: the host view keeps the
+    //   double Particle::OnePart layout, so the host path converts the whole
+    //   particle list device -> host -> device every step, even on 1 proc
+    //   with nothing to migrate (circle example, mixed: Comm 1.47 s vs
+    //   0.008 s for the device path, loop time 2.18 s vs 0.71 s).  The
+    //   device path never touches the host particles, so use it there.
 
-    comm_serial = 1;
+    comm_serial = tdual_particle_1d::NEED_TRANSFORM ? 0 : 1;
     atomic_reduction = 0;
   }
 
@@ -302,14 +323,6 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
         gpu_aware_flag = 1;
       } else if (strcmp(arg[iarg+1],"no") == 0) {
         gpu_aware_flag = 0;
-      } else error->all(FLERR,"Illegal package kokkos command");
-      iarg += 2;
-    } else if (strcmp(arg[iarg],"comm/batch") == 0) {
-      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
-      if (strcmp(arg[iarg+1],"yes") == 0) {
-        comm_batch_flag = 1;
-      } else if (strcmp(arg[iarg+1],"no") == 0) {
-        comm_batch_flag = 0;
       } else error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else error->all(FLERR,"Illegal package kokkos command");

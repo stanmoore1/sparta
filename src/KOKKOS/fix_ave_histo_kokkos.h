@@ -46,10 +46,10 @@ struct TagFixAveHisto_BinParticlesV3 {};
 struct TagFixAveHisto_BinParticlesV4 {};
 
 namespace FixKokkosDetails {
-  template<class ValueType, class OutputDeviceType>
+  template<class ValueType, class OutputDeviceType, class InputValueType>
   inline
   Kokkos::View<ValueType*, OutputDeviceType>
-  mirror_view_from_raw_host_array(ValueType* x, const int size, const int stride)
+  mirror_view_from_raw_host_array(InputValueType* x, const int size, const int stride)
   {
     typedef typename OutputDeviceType::memory_space out_mem_space;
     typedef Kokkos::View<ValueType*, OutputDeviceType> out_view_type;
@@ -151,30 +151,30 @@ public:
 
 protected:
 
-  DAT::tdual_float_1d k_stats;
-  DAT::t_float_1d d_stats;
+  DAT::ttransform_kkacc_1d k_stats;
+  DAT::t_kkacc_1d d_stats;
 
-  DAT::tdual_float_1d k_bin;
-  DAT::t_float_1d d_bin;
+  DAT::ttransform_kkacc_1d k_bin;
+  DAT::t_kkacc_1d d_bin;
 
   t_particle_1d d_particles;
   DAT::t_int_2d d_s2g;
 
-  DAT::tdual_float_1d k_vector;
+  DAT::ttransform_kkacc_1d k_vector;
 
   DAT::tdual_int_1d k_match;
   DAT::t_int_1d d_match;
 
   int index;
   int stride;
-  DAT::t_float_1d_strided_big d_values;
+  DAT::t_kkacc_1d_strided_big d_values;
   t_cinfo_1d d_cinfo;
 
   // single global value binned on the device by bin_scalar()
   double scalar_value;
 
   // data used by ave/histo/weight/kk
-  DAT::t_float_1d_strided_big d_weights;
+  DAT::t_kkacc_1d_strided_big d_weights;
 
   // methods
   using FixAveHisto::bin_one;
@@ -186,7 +186,7 @@ protected:
   virtual void bin_vector(minmax_type&, int, double *, int);
   virtual void bin_particles(minmax_type&, int, int);
   virtual void bin_particles(minmax_type&, double *, int);
-  virtual void bin_grid_cells(minmax_type&, DAT::t_float_1d_strided_big);
+  virtual void bin_grid_cells(minmax_type&, DAT::t_kkacc_1d_strided_big);
 
   virtual void calculate_weights() {}
 
@@ -198,7 +198,7 @@ protected:
      ----------------------------------------------------------------------- */
   KOKKOS_INLINE_FUNCTION
   void
-  bin_one(mm_value_type& mm_v, double value, double weight) const
+  bin_one(mm_value_type& mm_v, KK_ACC_FLOAT value, KK_ACC_FLOAT weight) const
   {
     auto nbins = d_bin.extent(0);
     if (value < mm_v.min_val) mm_v.min_val = value;
@@ -228,7 +228,7 @@ protected:
 
   KOKKOS_INLINE_FUNCTION
   void
-  bin_one(mm_value_type& mm_v, double value) const
+  bin_one(mm_value_type& mm_v, KK_ACC_FLOAT value) const
   {
     // fix ave/histo/weight carries a single scalar weight for scalar-mode
     //   inputs, computed in calculate_weights().  The host injects it by
@@ -237,7 +237,7 @@ protected:
     //   the base class and this overload is not virtual, so read the member
     //   directly.  weightflag is 0 for plain ave/histo, leaving weight 1
 
-    bin_one(mm_v, value, weightflag ? weight : 1.0);
+    bin_one(mm_v, value, weightflag ? weight : static_cast<KK_ACC_FLOAT>(1.0));
   }
 
 };

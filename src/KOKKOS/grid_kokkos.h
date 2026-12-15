@@ -67,8 +67,8 @@ class GridKokkos : public Grid {
   ------------------------------------------------------------------------- */
 
   KOKKOS_INLINE_FUNCTION
-  void id_child_lohi(int plevel, double *plo, double *phi,
-                     cellint ichild, double *clo, double *chi) const
+  void id_child_lohi(int plevel, KK_POS_FLOAT *plo, KK_POS_FLOAT *phi,
+                     cellint ichild, KK_POS_FLOAT *clo, KK_POS_FLOAT *chi) const
   {
     int nx = k_plevels.view_device()[plevel].nx;
     int ny = k_plevels.view_device()[plevel].ny;
@@ -104,16 +104,16 @@ class GridKokkos : public Grid {
 
   KOKKOS_INLINE_FUNCTION
   int id_find_child(cellint parentID, int plevel,
-                    double *oplo, double *ophi, double *x) const
+                    KK_POS_FLOAT *oplo, KK_POS_FLOAT *ophi, KK_POS_FLOAT *x) const
   {
     int ix,iy,iz,nx,ny,nz;
-    double plo[3],phi[3],clo[3],chi[3];
+    KK_POS_FLOAT plo[3],phi[3],clo[3],chi[3];
     cellint childID,ichild;
 
     cellint id = parentID;
     int level = plevel;
-    double *lo = oplo;
-    double *hi = ophi;
+    KK_POS_FLOAT *lo = oplo;
+    KK_POS_FLOAT *hi = ophi;
 
     while (level < maxlevel) {
       nx = k_plevels.view_device()[level].nx;
@@ -125,7 +125,7 @@ class GridKokkos : public Grid {
       // insure indices match grid cell boundaries in case of round-off error
       // via master equation id_child_lohi(), same as Grid::id_point_child()
 
-      double edge;
+      KK_POS_FLOAT edge;
 
       edge = lo[0] + ix*(hi[0]-lo[0])/nx;
       if (x[0] < edge) ix--;

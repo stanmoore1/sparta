@@ -91,9 +91,9 @@ FixAveGridKokkos::FixAveGridKokkos(SPARTA *sparta, int narg, char **arg) :
   memoryKK->create_kokkos(k_tally,tally,nglocal,ntotal,"ave/grid:tally");
   d_tally = k_tally.view_device();
 
-  k_numap = DAT::tdual_float_1d("ave/grid:numap",nvalues);
-  k_umap = DAT::tdual_float_2d("ave/grid:umap",nvalues,tmax);
-  k_uomap = DAT::tdual_float_2d("ave/grid:uomap",nvalues,tmax);
+  k_numap = DAT::ttransform_kkacc_1d("ave/grid:numap",nvalues);
+  k_umap = DAT::ttransform_kkacc_2d("ave/grid:umap",nvalues,tmax);
+  k_uomap = DAT::ttransform_kkacc_2d("ave/grid:uomap",nvalues,tmax);
 
   for (int i = 0; i < nvalues; i++) {
     k_numap.view_host()(i) = numap[i];
@@ -383,7 +383,7 @@ void FixAveGridKokkos::end_of_step()
             auto d_custom_vector = h_edvec[h_ewhich[n]].k_view.view_device();
 
             Kokkos::parallel_for(nglocal, SPARTA_CLASS_LAMBDA(int i) {
-              d_tally(i,k) += d_custom_vector[i];
+              d_tally(i,k) += static_cast<KK_ACC_FLOAT>(d_custom_vector[i]);
             });
 
           }
@@ -403,7 +403,7 @@ void FixAveGridKokkos::end_of_step()
             auto d_custom_vector = h_edvec[h_ewhich[n]].k_view.view_device();
 
             Kokkos::parallel_for(nglocal, SPARTA_CLASS_LAMBDA(int i) {
-              d_tally(i,k) += d_custom_vector[i];
+              d_tally(i,k) += static_cast<KK_ACC_FLOAT>(d_custom_vector[i]);
             });
 
           }
@@ -426,7 +426,7 @@ void FixAveGridKokkos::end_of_step()
             auto d_custom_array = h_edarray[h_ewhich[n]].k_view.view_device();
 
             Kokkos::parallel_for(nglocal, SPARTA_CLASS_LAMBDA(int i) {
-              d_tally(i,k) += d_custom_array(i,jm1);
+              d_tally(i,k) += static_cast<KK_ACC_FLOAT>(d_custom_array(i,jm1));
             });
 
           }
@@ -446,7 +446,7 @@ void FixAveGridKokkos::end_of_step()
             auto d_custom_array = h_edarray[h_ewhich[n]].k_view.view_device();
 
             Kokkos::parallel_for(nglocal, SPARTA_CLASS_LAMBDA(int i) {
-              d_tally(i,k) += d_custom_array(i,jm1);
+              d_tally(i,k) += static_cast<KK_ACC_FLOAT>(d_custom_array(i,jm1));
             });
 
           }

@@ -80,7 +80,7 @@ FixVibmodeKokkos::~FixVibmodeKokkos()
 
 void FixVibmodeKokkos::pre_update_custom_kokkos()
 {
-  boltz = update->boltz;
+  boltz = static_cast<KK_FLOAT>(update->boltz);
 
   ParticleKokkos* particle_kk = (ParticleKokkos*) particle;
   particle_kk->sync(Device,PARTICLE_MASK|SPECIES_MASK|CUSTOM_MASK);

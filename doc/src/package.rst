@@ -17,10 +17,10 @@ package command
   
        kokkos args = keyword value ...
          zero or more keyword/value pairs may be appended
-         keywords = comm or react/extra or react/retry or gpu/aware or plist or comm/batch
+         keywords = comm or react/extra or react/retry or gpu/aware or plist
            comm value = threaded or serial
-             threaded = perform pack/unpack using KOKKOS (e.g. on GPU or using OpenMP) (default for GPUs)
-             serial = perform communication pack/unpack in non-KOKKOS mode (default for CPUs)
+             threaded = perform pack/unpack using KOKKOS (e.g. on GPU or using OpenMP) (default for GPUs, and for CPUs in mixed or single precision)
+             serial = perform communication pack/unpack in non-KOKKOS mode (default for CPUs in double precision)
            react/extra = factor
              factor = increase memory used for collisions by this factor (default)
            react/retry = yes or no
@@ -33,9 +33,6 @@ package command
              dense = store per-cell particle lists in a 2d array (default)
              flat = store per-cell particle lists back to back in a 1d array
              sliced = store per-cell particle lists in a 1d array, interleaved in blocks of 32 cells
-           comm/batch value = yes or no
-             yes = pack all irregular messages in one kernel and send them with MPI_Isend (default)
-             no = pack and send irregular messages one at a time
 
 
 
@@ -48,7 +45,6 @@ package command
    package kokkos comm threaded react/retry yes
    package kokkos gpu/aware no
    package kokkos plist flat
-   package kokkos comm/batch no
 
 **Description:**
 
@@ -100,9 +96,16 @@ is not possible to resize Kokkos data structures during the reaction
 routines, so two workarounds are provided. The default is to use the
 *react/extra* keyword, which ensures there is extra memory allocated
 to store new particles. For example, if *react/extra* is set to 1.1,
-then the memory is over-allocated by 10%. If this space is still not
-sufficient to hold new particles, the code will error out and the
-simulation must be restarted using a larger value for *react/extra*\ .
+then the memory is over-allocated by 10%. The per-grid-cell particle
+lists used in collisions also keep at least 8 spare entries, or half
+the number of particles in the cell if that is more, since a
+cell can gain several reaction products in one timestep (with the
+*dense* layout of the *plist* keyword, this applies to the fullest
+cell; with *flat* and *sliced*\ , to every cell holding at least two
+particles). If this space
+is still not sufficient to hold new particles, the code will error out
+and the simulation must be restarted using a larger value for
+*react/extra*\ .
 Alternatively, if the *react/retry* option is set to *yes*\ , backup
 copies of the Kokkos data structures are created. If space is exceeded
 during reactions, the Kokkos data structures are restored from backup,
@@ -123,6 +126,12 @@ When running on CPUs or Xeon Phi, the *serial* option is typically
 fastest. When using GPUs, the *threaded* value will typically be
 optimal. In this case data can stay on the GPU for many timesteps
 without being fully moved between the host and GPU.
+
+In a mixed or single precision KOKKOS build (see `Section 5.3 <Section_accelerate.html#acc_3>`_),
+the host stores particles in
+double precision and the device in single precision, so the *serial*
+option would convert every particle between the two each
+timestep. *Threaded* is therefore the default on CPUs in those builds.
 
 The *gpu/aware* keyword chooses whether GPU-aware MPI will be used. When 
 this keyword is set to *on*\ , buffers in GPU memory are passed directly 
@@ -154,26 +163,10 @@ memory than *flat*\ . *Flat* can be faster than *sliced* for adapted
 grids with near-neighbor collisions (see the
 :doc:`collide\_modify <collide_modify>` nearcp option), where each thread
 scans many particles in its own cell. When reactions are defined, each
-cell's list in the *flat* and *sliced* layouts is padded by the
-*react/extra* factor plus a few slots, and the padding is increased
-automatically if a cell overflows and *react/retry* is set to *yes*\ .
-
-The *comm/batch* keyword chooses how irregular communication, such as
-particle migration and the FFT grid computes, sends its messages.
-It has no effect on particle migration when *comm* is *serial*\ .  With
-the default *yes*\ , all messages are packed by a single kernel
-into one buffer, the device is synchronized once, and every message is
-then posted with a non-blocking MPI\_Isend, so that their latencies
-overlap.  For particle migration, the per-message particle counts are
-also exchanged only with neighboring processors using non-blocking
-calls, which avoids a global MPI\_Barrier every timestep.  This reduces
-communication time when a processor sends to many other processors,
-particularly over networks with higher latency.  It uses extra device
-memory (and host memory if *gpu/aware* is *no*\ ) to hold all outgoing
-messages at once.  With *no*\ , the messages are sent one at a time:
-each one is packed by its own kernel, the device is synchronized, and
-the message is sent with a blocking MPI\_Send before the next one is
-packed.
+cell's list in the *flat* and *sliced* layouts is padded by a few
+slots, plus the *react/extra* headroom described above unless
+*react/retry* is set to *yes*\ , in which case the padding is increased
+automatically if a cell overflows.
 
 
 ----------
@@ -194,8 +187,9 @@ with the KOKKOS package.  See the `Making SPARTA <Section_start.html#start_3>`_ 
 **Default:**
 
 For the KOKKOS package, the option defaults are react/extra = 1.1,
-react/retry = no, gpu/aware = yes, :math:`plist` = dense, and comm/batch = yes.
-For CPUs: comm = serial, and for GPUs: comm = threaded.  These settings are made automatically by the
+react/retry = no, gpu/aware = yes, and :math:`plist` = dense.
+For CPUs: comm = serial (threaded in mixed or single precision), and for GPUs:
+comm = threaded.  These settings are made automatically by the
 required "-k on" `command-line switch <Section_start.html#start_7>`_. You
 can change them by using the package kokkos command in your input script
 or via the "-pk kokkos" `command-line switch <Section_start.html#start_7>`_.

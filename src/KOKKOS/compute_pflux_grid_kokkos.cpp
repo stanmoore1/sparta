@@ -160,8 +160,8 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_compute_per_grid_ato
   const kk_scatter_index icell = d_particles[i].icell;
   if (!(d_cinfo[icell].mask & groupbit)) return;
 
-  const double mass = d_species[ispecies].mass;
-  double *v = d_particles[i].v;
+  const KK_ACC_FLOAT mass = d_species[ispecies].mass;
+  KK_FLOAT *v = d_particles[i].v;
 
   // loop has all possible values particle needs to accumulate
   // subset defined by user values are indexed by accumulate vector
@@ -174,31 +174,31 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_compute_per_grid_ato
       a_tally(icell,k++) += mass;
       break;
     case MVX:
-      a_tally(icell,k++) += mass*v[0];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0]);
       break;
     case MVY:
-      a_tally(icell,k++) += mass*v[1];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1]);
       break;
     case MVZ:
-      a_tally(icell,k++) += mass*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     case MVXSQ:
-      a_tally(icell,k++) += mass*v[0]*v[0];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[0]);
       break;
     case MVYSQ:
-      a_tally(icell,k++) += mass*v[1]*v[1];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[1]);
       break;
     case MVZSQ:
-      a_tally(icell,k++) += mass*v[2]*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2])*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     case MVXVY:
-      a_tally(icell,k++) += mass*v[0]*v[1];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[1]);
       break;
     case MVYVZ:
-      a_tally(icell,k++) += mass*v[1]*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     case MVXVZ:
-      a_tally(icell,k++) += mass*v[0]*v[2];
+      a_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[2]);
       break;
     }
   }
@@ -218,8 +218,8 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_compute_per_grid, co
     const int igroup = d_s2g(imix,ispecies);
     if (igroup < 0) continue;
 
-    const double mass = d_species[ispecies].mass;
-    double *v = d_particles[i].v;
+    const KK_ACC_FLOAT mass = d_species[ispecies].mass;
+    KK_FLOAT *v = d_particles[i].v;
 
     int k = igroup*npergroup;
 
@@ -229,31 +229,31 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_compute_per_grid, co
         d_tally(icell,k++) += mass;
         break;
       case MVX:
-        d_tally(icell,k++) += mass*v[0];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0]);
         break;
       case MVY:
-        d_tally(icell,k++) += mass*v[1];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1]);
         break;
       case MVZ:
-        d_tally(icell,k++) += mass*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       case MVXSQ:
-        d_tally(icell,k++) += mass*v[0]*v[0];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[0]);
         break;
       case MVYSQ:
-        d_tally(icell,k++) += mass*v[1]*v[1];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[1]);
         break;
       case MVZSQ:
-        d_tally(icell,k++) += mass*v[2]*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[2])*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       case MVXVY:
-        d_tally(icell,k++) += mass*v[0]*v[1];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[1]);
         break;
       case MVYVZ:
-        d_tally(icell,k++) += mass*v[1]*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[1])*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       case MVXVZ:
-        d_tally(icell,k++) += mass*v[0]*v[2];
+        d_tally(icell,k++) += mass*static_cast<KK_ACC_FLOAT>(v[0])*static_cast<KK_ACC_FLOAT>(v[2]);
         break;
       }
     }
@@ -268,7 +268,7 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_compute_per_grid, co
    also return cols = ptr to list of columns in tally for this index
 ------------------------------------------------------------------------- */
 
-int ComputePFluxGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr_big &d_array)
+int ComputePFluxGridKokkos::query_tally_grid_kokkos(DAT::t_kkacc_2d_lr_big &d_array)
 {
   d_array = d_tally;
   return 0;
@@ -289,7 +289,7 @@ int ComputePFluxGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr_big &d_ar
 ------------------------------------------------------------------------- */
 
 void ComputePFluxGridKokkos::post_process_grid_kokkos(int index, int nsample,
-                         DAT::t_float_2d_lr_big d_etally, int *emap, DAT::t_float_1d_strided_big d_vec)
+                         DAT::t_kkacc_2d_lr_big d_etally, int *emap, DAT::t_kkacc_1d_strided_big d_vec)
 {
   index--;
   int ivalue = index % nvalue;
@@ -357,9 +357,9 @@ void ComputePFluxGridKokkos::post_process_grid_kokkos(int index, int nsample,
 
 KOKKOS_INLINE_FUNCTION
 void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_post_process_grid_diag, const int &icell) const {
-  double summass, summv, wt;
+  KK_ACC_FLOAT summass, summv, wt;
   summass = d_etally(icell,mass);
-  if (summass == 0.0) d_vec[icell] = 0.0;
+  if (summass == static_cast<KK_ACC_FLOAT>(0.0)) d_vec[icell] = 0.0;
   else{
     wt = fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
     summv = d_etally(icell,mv);
@@ -371,9 +371,9 @@ void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_post_process_grid_di
 
 KOKKOS_INLINE_FUNCTION
 void ComputePFluxGridKokkos::operator()(TagComputePFluxGrid_post_process_grid_offdiag, const int &icell) const {
-  double summass, wt;
+  KK_ACC_FLOAT summass, wt;
   summass = d_etally(icell,mass);
-  if (summass == 0.0) d_vec[icell] = 0.0;
+  if (summass == static_cast<KK_ACC_FLOAT>(0.0)) d_vec[icell] = 0.0;
   else{
     wt = fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
     d_vec[icell] = wt/nsample * (d_etally(icell,mvv) -

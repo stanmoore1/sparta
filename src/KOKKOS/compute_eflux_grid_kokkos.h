@@ -40,9 +40,9 @@ class ComputeEFluxGridKokkos : public ComputeEFluxGrid, public KokkosBase {
   ~ComputeEFluxGridKokkos();
   void compute_per_grid();
   void compute_per_grid_kokkos();
-  int query_tally_grid_kokkos(DAT::t_float_2d_lr_big &);
-  void post_process_grid_kokkos(int, int, DAT::t_float_2d_lr_big, int *,
-                                  DAT::t_float_1d_strided_big);
+  int query_tally_grid_kokkos(DAT::t_kkacc_2d_lr_big &);
+  void post_process_grid_kokkos(int, int, DAT::t_kkacc_2d_lr_big, int *,
+                                  DAT::t_kkacc_1d_strided_big);
   void reallocate();
 
   template<int NEED_ATOMICS>
@@ -56,17 +56,17 @@ class ComputeEFluxGridKokkos : public ComputeEFluxGrid, public KokkosBase {
   void operator()(TagComputeEFluxGrid_post_process_grid, const int&) const;
 
 
-  DAT::tdual_float_1d k_vector_grid;
+  DAT::ttransform_kkacc_1d k_vector_grid;
 
  private:
-  DAT::tdual_float_2d_lr_big k_tally;
-  DAT::t_float_2d_lr_big d_tally;
+  DAT::ttransform_kkacc_2d_lr_big k_tally;
+  DAT::t_kkacc_2d_lr_big d_tally;
   int need_dup;
-  Kokkos::Experimental::ScatterView<F_FLOAT**, typename DAT::t_float_2d_lr_big::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterDuplicated> dup_tally;
-  Kokkos::Experimental::ScatterView<F_FLOAT**, typename DAT::t_float_2d_lr_big::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterNonDuplicated> ndup_tally;
+  Kokkos::Experimental::ScatterView<KK_ACC_FLOAT**, typename DAT::t_kkacc_2d_lr_big::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterDuplicated> dup_tally;
+  Kokkos::Experimental::ScatterView<KK_ACC_FLOAT**, typename DAT::t_kkacc_2d_lr_big::array_layout,DeviceType,typename Kokkos::Experimental::ScatterSum,typename Kokkos::Experimental::ScatterNonDuplicated> ndup_tally;
 
-  DAT::t_float_2d_lr_big d_etally;
-  DAT::t_float_1d_strided_big d_vec;
+  DAT::t_kkacc_2d_lr_big d_etally;
+  DAT::t_kkacc_1d_strided_big d_vec;
 
   t_cinfo_1d d_cinfo;
   t_particle_1d d_particles;

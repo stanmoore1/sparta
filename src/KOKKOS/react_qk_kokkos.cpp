@@ -55,15 +55,15 @@ void ReactQKKokkos::init()
     error->all(FLERR,"React qk does not currently support the "
                "'react_modify compute_chem_rates' option");
 
-  boltz = update->boltz;
+  boltz = static_cast<KK_FLOAT>(update->boltz);
 
   // flatten VSS omega for all species pairs to device
 
   int nspecies = particle->nspecies;
-  d_omega = DAT::t_float_2d("react/qk:omega",nspecies,nspecies);
+  d_omega = DAT::t_kkfloat_2d("react/qk:omega",nspecies,nspecies);
   auto h_omega = Kokkos::create_mirror_view(d_omega);
   for (int i = 0; i < nspecies; i++)
     for (int j = 0; j < nspecies; j++)
-      h_omega(i,j) = collide->extract(i,j,"omega");
+      h_omega(i,j) = static_cast<KK_FLOAT>(collide->extract(i,j,"omega"));
   Kokkos::deep_copy(d_omega,h_omega);
 }

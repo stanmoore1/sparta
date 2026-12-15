@@ -36,6 +36,10 @@ void ReactTCEQKKokkos::init()
 
   ReactBirdKokkos::init();
 
+  // warn if partial energy cannot give the exact share for some reaction
+
+  check_rotational_share();
+
   // these two restrictions mirror the host (react_tce_qk.cpp:44-52) exactly --
   //   same condition, same message.  They are NOT Kokkos limitations:
   //   react tce/qk does not support recombination or compute_chem_rates on
@@ -65,15 +69,15 @@ void ReactTCEQKKokkos::init()
   }
   check_tce_bounds();
 
-  boltz = update->boltz;
+  boltz = static_cast<KK_FLOAT>(update->boltz);
 
   // flatten VSS omega for all species pairs to device
 
   int nspecies = particle->nspecies;
-  d_omega = DAT::t_float_2d("react/tce/qk:omega",nspecies,nspecies);
+  d_omega = DAT::t_kkfloat_2d("react/tce/qk:omega",nspecies,nspecies);
   auto h_omega = Kokkos::create_mirror_view(d_omega);
   for (int i = 0; i < nspecies; i++)
     for (int j = 0; j < nspecies; j++)
-      h_omega(i,j) = collide->extract(i,j,"omega");
+      h_omega(i,j) = static_cast<KK_FLOAT>(collide->extract(i,j,"omega"));
   Kokkos::deep_copy(d_omega,h_omega);
 }

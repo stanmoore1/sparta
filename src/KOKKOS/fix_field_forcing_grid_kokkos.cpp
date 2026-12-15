@@ -24,6 +24,12 @@
 using namespace SPARTA_NS;
 using namespace MathConst;
 
+// the field is evaluated in double in every precision, as on the host: it
+//   runs once every Nfreq steps, and the result is stored in the
+//   KK_ACC_FLOAT (double) array that UpdateKokkos reads
+
+typedef double field_float;  // KK_DOUBLE: once every Nfreq steps, into a double array
+
 /* ---------------------------------------------------------------------- */
 
 FixFieldForcingGridKokkos::FixFieldForcingGridKokkos(SPARTA *sparta,
@@ -39,15 +45,15 @@ FixFieldForcingGridKokkos::FixFieldForcingGridKokkos(SPARTA *sparta,
   datamask_read = EMPTY_MASK;
   datamask_modify = EMPTY_MASK;
 
-  d_kvecs = DAT::t_float_1d_3("field/forcing/grid/kk:kvecs",nkvec);
+  d_kvecs = DAT::t_kkacc_1d_3("field/forcing/grid/kk:kvecs",nkvec);
   auto h_kvecs = Kokkos::create_mirror_view(d_kvecs);
   for (int ik = 0; ik < nkvec; ik++)
     for (int m = 0; m < 3; m++)
       h_kvecs(ik,m) = kvecs[ik][m];
   Kokkos::deep_copy(d_kvecs,h_kvecs);
 
-  d_prefacN_r = DAT::t_float_1d_3("field/forcing/grid/kk:prefacN_r",nkvec);
-  d_prefacN_i = DAT::t_float_1d_3("field/forcing/grid/kk:prefacN_i",nkvec);
+  d_prefacN_r = DAT::t_kkacc_1d_3("field/forcing/grid/kk:prefacN_r",nkvec);
+  d_prefacN_i = DAT::t_kkacc_1d_3("field/forcing/grid/kk:prefacN_i",nkvec);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -178,32 +184,41 @@ void FixFieldForcingGridKokkos::operator()(TagFixFieldForcingGrid,
 {
   // center point of grid cell
 
-  const double xc = 0.5 * (d_cells[icell].lo[0] + d_cells[icell].hi[0]);
-  const double yc = 0.5 * (d_cells[icell].lo[1] + d_cells[icell].hi[1]);
-  const double zc = 0.5 * (d_cells[icell].lo[2] + d_cells[icell].hi[2]);
+  const field_float xc = static_cast<field_float>(0.5) *
+    (static_cast<field_float>(d_cells[icell].lo[0]) +
+     static_cast<field_float>(d_cells[icell].hi[0]));
+  const field_float yc = static_cast<field_float>(0.5) *
+    (static_cast<field_float>(d_cells[icell].lo[1]) +
+     static_cast<field_float>(d_cells[icell].hi[1]));
+  const field_float zc = static_cast<field_float>(0.5) *
+    (static_cast<field_float>(d_cells[icell].lo[2]) +
+     static_cast<field_float>(d_cells[icell].hi[2]));
 
   // k xyz c = convert grid center pt to (-PI,PI) within each periodic dim
 
-  const double kxc = (xc - boxlo[0]) / prd[0] * MY_2PI - MY_PI;
-  const double kyc = (yc - boxlo[1]) / prd[1] * MY_2PI - MY_PI;
-  const double kzc = (zc - boxlo[2]) / prd[2] * MY_2PI - MY_PI;
+  const field_float kxc = (xc - boxlo[0]) / prd[0] * static_cast<field_float>(MY_2PI) -
+    static_cast<field_float>(MY_PI);
+  const field_float kyc = (yc - boxlo[1]) / prd[1] * static_cast<field_float>(MY_2PI) -
+    static_cast<field_float>(MY_PI);
+  const field_float kzc = (zc - boxlo[2]) / prd[2] * static_cast<field_float>(MY_2PI) -
+    static_cast<field_float>(MY_PI);
 
   // loop over wave vectors, same order of operations as host version
 
-  double fx = 0.0;
-  double fy = 0.0;
-  double fz = 0.0;
+  field_float fx = static_cast<field_float>(0.0);
+  field_float fy = static_cast<field_float>(0.0);
+  field_float fz = static_cast<field_float>(0.0);
 
   for (int ik = 0; ik < nkvec; ik++) {
-    const double kdotx = d_kvecs(ik,0)*kxc + d_kvecs(ik,1)*kyc +
+    const field_float kdotx = d_kvecs(ik,0)*kxc + d_kvecs(ik,1)*kyc +
       d_kvecs(ik,2)*kzc;
-    const double c = cos(kdotx);
-    const double s = sin(kdotx);
+    const field_float c = Kokkos::cos(kdotx);
+    const field_float s = Kokkos::sin(kdotx);
 
-    fx += 2.0 * (d_prefacN_r(ik,0)*c - d_prefacN_i(ik,0)*s);
-    fy += 2.0 * (d_prefacN_r(ik,1)*c - d_prefacN_i(ik,1)*s);
+    fx += static_cast<field_float>(2.0) * (d_prefacN_r(ik,0)*c - d_prefacN_i(ik,0)*s);
+    fy += static_cast<field_float>(2.0) * (d_prefacN_r(ik,1)*c - d_prefacN_i(ik,1)*s);
     if (dim == 3)
-      fz += 2.0 * (d_prefacN_r(ik,2)*c - d_prefacN_i(ik,2)*s);
+      fz += static_cast<field_float>(2.0) * (d_prefacN_r(ik,2)*c - d_prefacN_i(ik,2)*s);
   }
 
   d_array_grid(icell,0) = fx;

@@ -428,12 +428,13 @@ void CreateParticlesKokkos::create_local(bigint np)
       auto inew = d_cands2new(cand) + nlocal_before;
       auto id = d_id(cand);
       auto ispecies = d_species(d_isp(cand));
-      double x[3],v[3];
-      for (int d = 0; d < 3; ++d) x[d] = d_x(cand, d);
-      for (int d = 0; d < 3; ++d) v[d] = d_v(cand, d);
+      KK_POS_FLOAT x[3]; KK_FLOAT v[3];
+      for (int d = 0; d < 3; ++d) x[d] = static_cast<KK_POS_FLOAT>(d_x(cand, d));
+      for (int d = 0; d < 3; ++d) v[d] = static_cast<KK_FLOAT>(d_v(cand, d));
       auto erot = d_erot(cand);
       auto evib = d_evib(cand);
-      ParticleKokkos::add_particle_kokkos(d_particles,inew,id,ispecies,icell,x,v,erot,evib);
+      ParticleKokkos::add_particle_kokkos(d_particles,inew,id,ispecies,icell,x,v,
+                                          static_cast<KK_FLOAT>(erot),static_cast<KK_FLOAT>(evib));
     }
   });
   particleKK->modify(Device,PARTICLE_MASK);

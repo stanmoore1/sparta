@@ -74,9 +74,9 @@ class ComputeSurfCollisionTallyKokkos : public ComputeSurfCollisionTally, public
   DAT::t_int_scalar d_overflow;         // set by UpdateKokkos each step
 
   KOKKOS_INLINE_FUNCTION
-  void surf_tally_kk(double dtremain, int isurf, int icell, int reaction,
-                     Particle::OnePart *iorig,
-                     Particle::OnePart *ip, Particle::OnePart *jp) const
+  void surf_tally_kk(KK_POS_FLOAT dtremain, int isurf, int icell, int reaction,
+                     OnePartKK *iorig,
+                     OnePartKK *ip, OnePartKK *jp) const
   {
     // this compute tallies only collisions that induce no reaction;
     //   reactions belong to compute surf/reaction/tally
@@ -110,16 +110,16 @@ class ComputeSurfCollisionTallyKokkos : public ComputeSurfCollisionTally, public
         break;
       case ID:     d_array_tally(itally,m) = d_ubuf(ip->id).d; break;
       case TYPE:   d_array_tally(itally,m) = d_ubuf(ip->ispecies+1).d; break;
-      case XC:     d_array_tally(itally,m) = iorig->x[0]; break;
-      case YC:     d_array_tally(itally,m) = iorig->x[1]; break;
-      case ZC:     d_array_tally(itally,m) = iorig->x[2]; break;
-      case TIME:   d_array_tally(itally,m) = dt - dtremain; break;
-      case VXPRE:  d_array_tally(itally,m) = iorig->v[0]; break;
-      case VYPRE:  d_array_tally(itally,m) = iorig->v[1]; break;
-      case VZPRE:  d_array_tally(itally,m) = iorig->v[2]; break;
-      case VXPOST: d_array_tally(itally,m) = ip->v[0]; break;
-      case VYPOST: d_array_tally(itally,m) = ip->v[1]; break;
-      case VZPOST: d_array_tally(itally,m) = ip->v[2]; break;
+      case XC:     d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->x[0]); break;
+      case YC:     d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->x[1]); break;
+      case ZC:     d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->x[2]); break;
+      case TIME:   d_array_tally(itally,m) = dt - static_cast<KK_ACC_FLOAT>(dtremain); break;
+      case VXPRE:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->v[0]); break;
+      case VYPRE:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->v[1]); break;
+      case VZPRE:  d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(iorig->v[2]); break;
+      case VXPOST: d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(ip->v[0]); break;
+      case VYPOST: d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(ip->v[1]); break;
+      case VZPOST: d_array_tally(itally,m) = static_cast<KK_ACC_FLOAT>(ip->v[2]); break;
       }
     }
   }
@@ -130,8 +130,8 @@ class ComputeSurfCollisionTallyKokkos : public ComputeSurfCollisionTally, public
   enum{IDSURF,ID,TYPE,TIME,XC,YC,ZC,VXPRE,VYPRE,VZPRE,VXPOST,VYPOST,VZPOST};
 
   int maxtally_host;                 // rows array_tally is allocated for
-  DAT::tdual_float_2d_lr_big k_array_tally;
-  DAT::t_float_2d_lr_big d_array_tally;
+  DAT::ttransform_kkacc_2d_lr_big k_array_tally;
+  DAT::t_kkacc_2d_lr_big d_array_tally;
   DAT::t_int_scalar d_ntally;
   int ntally_mark;
   HAT::t_int_scalar h_ntally;

@@ -66,7 +66,7 @@ class RegSphereKokkos : public RegSphere, public KokkosBase {
   void operator()(TagRegSphereMatchAll, const int&) const;
 
   KOKKOS_INLINE_FUNCTION
-  int match_kokkos(double x, double y, double z) const
+  int match_kokkos(KK_POS_FLOAT x, KK_POS_FLOAT y, KK_POS_FLOAT z) const
   {
     return !(k_inside(x,y,z) ^ interior);
   }
@@ -77,14 +77,17 @@ class RegSphereKokkos : public RegSphere, public KokkosBase {
   t_particle_1d d_particles;
 
   KOKKOS_INLINE_FUNCTION
-  int k_inside(double x, double y, double z) const
+  int k_inside(KK_POS_FLOAT x, KK_POS_FLOAT y, KK_POS_FLOAT z) const
   {
-    double delx = x - xc;
-    double dely = y - yc;
-    double delz = z - zc;
-    double r = sqrt(delx*delx + dely*dely + delz*delz);
+    // the center and radius are double, as in the host Region
+    const double xd = static_cast<double>(x), yd = static_cast<double>(y);  // KK_DOUBLE: region parameters
+    const double zd = static_cast<double>(z);  // KK_DOUBLE: region parameters
+    KK_POS_FLOAT delx = static_cast<KK_POS_FLOAT>(xd - xc);
+    KK_POS_FLOAT dely = static_cast<KK_POS_FLOAT>(yd - yc);
+    KK_POS_FLOAT delz = static_cast<KK_POS_FLOAT>(zd - zc);
+    KK_POS_FLOAT r = Kokkos::sqrt(delx*delx + dely*dely + delz*delz);
 
-    if (r <= radius) return 1;
+    if (static_cast<double>(r) <= radius) return 1;  // KK_DOUBLE: radius is double
     return 0;
   }
 };

@@ -116,6 +116,7 @@ FixEmitSurfKokkos::FixEmitSurfKokkos(SPARTA *sparta, int narg, char **arg) :
   datamask_modify = EMPTY_MASK;
 
   region_flag = 0;
+  cellweightflag = 0;
   nregion_token = 0;
 
 }
@@ -195,13 +196,13 @@ void FixEmitSurfKokkos::init()
   rand_pool.init(random);
 #endif
 
-  k_vscale_mix = DAT::tdual_float_1d("vscale_mix", nspecies);
+  k_vscale_mix = DAT::ttransform_kkfloat_1d("vscale_mix", nspecies);
 
   if (!(fractions_custom_flag && !perspecies))
-    k_cummulative_mix = DAT::tdual_float_1d("cummulative", nspecies);
+    k_cummulative_mix = DAT::ttransform_kkfloat_1d("cummulative", nspecies);
 
   k_mspecies = DAT::tdual_int_1d("species", nspecies);
-  k_fraction = DAT::tdual_float_1d("fraction", nspecies);
+  k_fraction = DAT::ttransform_kkfloat_1d("fraction", nspecies);
 
   d_vscale_mix = k_vscale_mix .view_device();
   d_cummulative_mix = k_cummulative_mix.view_device();
@@ -252,8 +253,10 @@ void FixEmitSurfKokkos::grid_changed()
   // setup cummulative_custom array for nlocal surfs
 
   if (fractions_custom_flag && !perspecies) {
-    if ((int)k_cummulative_custom.extent(0) < max_cummulative)
+    if ((int) k_cummulative_custom.extent(0) < max_cummulative ||
+        (int) k_cummulative_custom.extent(1) != nspecies)
       MemKK::realloc_kokkos(k_cummulative_custom,"fix/emit/surf:cummulative_custom",max_cummulative,nspecies);
+    d_cummulative_custom = k_cummulative_custom.view_device();
 
     for (int isurf = 0; isurf < max_cummulative; isurf++) {
       for (int isp = 0; isp < nspecies; isp++) {
@@ -480,15 +483,15 @@ void FixEmitSurfKokkos::perform_task()
   }
 
   if (d_x.extent(0) < ncands || d_x.extent(1) < dimension)
-    d_x = DAT::t_float_2d_big("x", ncands, dimension);
+    d_x = DAT::t_kkpos_2d_big("x", ncands, dimension);
 
   if (d_v.extent(0) < ncands)
-    d_v = DAT::t_float_2d_big("v", ncands, 3);
+    d_v = DAT::t_kkfloat_2d_big("v", ncands, 3);
 
   if (d_task.extent(0) < ncands) {
-    d_erot     = DAT::t_float_1d("erot", ncands);
-    d_evib     = DAT::t_float_1d("evib", ncands);
-    d_dtremain = DAT::t_float_1d("dtremain", ncands);
+    d_erot     = DAT::t_kkfloat_1d("erot", ncands);
+    d_evib     = DAT::t_kkfloat_1d("evib", ncands);
+    d_dtremain = DAT::t_kkpos_1d("dtremain", ncands);
     d_id       = DAT::t_int_1d("id", ncands);
     d_isp      = DAT::t_int_1d("isp", ncands);
     d_task     = DAT::t_int_1d("task", ncands);
@@ -542,6 +545,16 @@ void FixEmitSurfKokkos::perform_task()
   particleKK->grow(nnew);
   particleKK->sync(SPARTA_NS::Device, PARTICLE_MASK);
   d_particles = particleKK->k_particles.view_device();
+
+  // with grid-based weighting, each new particle needs its cell weight set
+  //   before surf_tally(), which uses particle weight for flux tallies
+
+  cellweightflag = grid->cellweightflag;
+  if (cellweightflag) {
+    GridKokkos* grid_kk = (GridKokkos*) grid;
+    grid_kk->sync(Device,CINFO_MASK);
+    d_cinfo = grid_kk->k_cinfo.view_device();
+  }
 
   /* ATOMIC_REDUCTION: 1 = use atomics
                        0 = don't need atomics
@@ -620,7 +633,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_ninsert, const int &i) const
 
   if (perspecies) {
     for (int isp = 0; isp < nspecies; isp++) {
-      auto ntarget = d_ntargetsp(i,isp) + rand_gen.drand();
+      const double ntarget = d_ntargetsp(i,isp) + rand_gen.drand(); // KK_DOUBLE: count, converted to int
       ninsert = static_cast<int> (ntarget);
       d_ninsert(i * nspecies + isp) = ninsert;
     }
@@ -631,14 +644,14 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_ninsert, const int &i) const
     //   scale fraction by np or npcurrent (variable evaluation)
     // ninsert = rounded-down (ntarget + random number)
 
-    double ntarget;
+    KK_FLOAT ntarget;
     auto task_i = d_tasks(i);
-    if (npmode == FLOW) ntarget = task_i.ntarget;
-    else if (npmode == CONSTANT) ntarget = np * task_i.ntarget;
-    else if (npmode == VARIABLE) ntarget = npcurrent * task_i.ntarget;
-    if (ntarget >= (double) MAXSMALLINT)
+    if (npmode == FLOW) ntarget = static_cast<KK_FLOAT>(task_i.ntarget);
+    else if (npmode == CONSTANT) ntarget = static_cast<KK_FLOAT>(np * task_i.ntarget);
+    else if (npmode == VARIABLE) ntarget = static_cast<KK_FLOAT>(npcurrent * task_i.ntarget);
+    if (ntarget >= (KK_FLOAT) MAXSMALLINT)
       Kokkos::abort("Fix emit/surf insertion count per task exceeds 2^31");
-    ninsert = static_cast<int> (ntarget + rand_gen.drand());
+    ninsert = static_cast<int> (static_cast<double>(ntarget) + rand_gen.drand()); // KK_DOUBLE: count
     d_ninsert(i) = ninsert;
   }
 
@@ -650,15 +663,16 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_ninsert, const int &i) const
 KOKKOS_INLINE_FUNCTION
 void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, int &nsingle) const
 {
-  double *vstream,*normal,*atan,*btan;
+  double *vstream,*atan,*btan;  // KK_DOUBLE: Task data is double
+  KK_POS_FLOAT *normal;
 
   rand_type rand_gen = rand_pool.get_state();
 
   auto task_i = d_tasks(i);
 
-  const double temp_rot = task_i.temp_rot;
-  const double temp_vib = task_i.temp_vib;
-  const double magvstream = task_i.magvstream;
+  const KK_FLOAT temp_rot = static_cast<KK_FLOAT>(task_i.temp_rot);
+  const KK_FLOAT temp_vib = static_cast<KK_FLOAT>(task_i.temp_vib);
+  const KK_FLOAT magvstream = static_cast<KK_FLOAT>(task_i.magvstream);
   vstream = task_i.vstream;
 
   const surfint isurf = task_i.isurf;
@@ -668,22 +682,24 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
   atan = task_i.tan1;
   btan = task_i.tan2;
 
-  double indot;
+  KK_FLOAT indot;
   if (normalflag) indot = magvstream;
-  else indot = vstream[0]*normal[0] + vstream[1]*normal[1] + vstream[2]*normal[2];
+  else indot = static_cast<KK_FLOAT>(vstream[0])*static_cast<KK_FLOAT>(normal[0]) +
+    static_cast<KK_FLOAT>(vstream[1])*static_cast<KK_FLOAT>(normal[1]) +
+    static_cast<KK_FLOAT>(vstream[2])*static_cast<KK_FLOAT>(normal[2]);
 
   // perspecies yes
 
   if (perspecies) {
     for (int isp = 0; isp < nspecies; isp++) {
 
-      double vscale = (subsonic_style == PONLY || subsonic_style == MFLOW || temp_custom_flag) ?
-        d_vscale(i, isp) : d_vscale_mix(isp);
+      KK_FLOAT vscale = (subsonic_style == PONLY || subsonic_style == MFLOW || temp_custom_flag) ?
+        static_cast<KK_FLOAT>(d_vscale(i, isp)) : d_vscale_mix(isp);
 
       const int ispecies = d_mspecies[isp];
-      const double ninsert = d_ninsert(i * nspecies + isp);
+      const KK_FLOAT ninsert = d_ninsert(i * nspecies + isp);
       const int start = d_task2cand(i * nspecies + isp);
-      const double scosine = indot / vscale;
+      const KK_FLOAT scosine = indot / vscale;
 
       // loop over ninsert for each species
 
@@ -691,38 +707,39 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
       for (int m = 0; m < ninsert; m++) {
         auto cand = start + m;
 
-        double x[3];
+        KK_POS_FLOAT x[3];
         if (dimension == 2) {
-          double rn = rand_gen.drand();
-          double* p1 = &d_path(i,0);
-          double* p2 = &d_path(i,3);
+          KK_FLOAT rn = static_cast<KK_FLOAT>(rand_gen.drand());
+          KK_POS_FLOAT* p1 = &d_path(i,0);
+          KK_POS_FLOAT* p2 = &d_path(i,3);
           if (axisymmetric && p1[1] != p2[1])
-            rn = (sqrt(p1[1]*p1[1] + rn*(p2[1]*p2[1]-p1[1]*p1[1])) - p1[1]) /
-              (p2[1]-p1[1]);
-          x[0] = p1[0] + rn * (p2[0]-p1[0]);
-          x[1] = p1[1] + rn * (p2[1]-p1[1]);
+            rn = static_cast<KK_FLOAT>((Kokkos::sqrt(p1[1]*p1[1] +
+              static_cast<KK_POS_FLOAT>(rn)*(p2[1]*p2[1]-p1[1]*p1[1])) - p1[1]) /
+              (p2[1]-p1[1]));
+          x[0] = p1[0] + static_cast<KK_POS_FLOAT>(rn) * (p2[0]-p1[0]);
+          x[1] = p1[1] + static_cast<KK_POS_FLOAT>(rn) * (p2[1]-p1[1]);
           x[2] = 0.0;
         } else {
-          const double rn = rand_gen.drand();
+          const double rn = rand_gen.drand(); // KK_DOUBLE: selects an index, can round to 1 in float
           int ntri = task_i.npoint - 2;
           int n;
           for (n = 0; n < ntri; n++)
-            if (rn < d_fracarea(i,n)) break;
-          double* p1 = &d_path(i,0);
-          double* p2 = &d_path(i,3*(n+1));
-          double* p3 = &d_path(i,3*(n+2));
-          double e1[3],e2[3];
+            if (rn < static_cast<double>(d_fracarea(i,n))) break; // KK_DOUBLE: cumulative draw
+          KK_POS_FLOAT* p1 = &d_path(i,0);
+          KK_POS_FLOAT* p2 = &d_path(i,3*(n+1));
+          KK_POS_FLOAT* p3 = &d_path(i,3*(n+2));
+          KK_FLOAT e1[3],e2[3];
           MathExtraKokkos::sub3(p2,p1,e1);
           MathExtraKokkos::sub3(p3,p1,e2);
-          double alpha = rand_gen.drand();
-          double beta = rand_gen.drand();
-          if (alpha+beta > 1.0) {
-            alpha = 1.0 - alpha;
-            beta = 1.0 - beta;
+          KK_FLOAT alpha = static_cast<KK_FLOAT>(rand_gen.drand());
+          KK_FLOAT beta = static_cast<KK_FLOAT>(rand_gen.drand());
+          if (alpha+beta > static_cast<KK_FLOAT>(1.0)) {
+            alpha = static_cast<KK_FLOAT>(1.0) - alpha;
+            beta = static_cast<KK_FLOAT>(1.0) - beta;
           }
-          x[0] = p1[0] + alpha*e1[0] + beta*e2[0];
-          x[1] = p1[1] + alpha*e1[1] + beta*e2[1];
-          x[2] = p1[2] + alpha*e1[2] + beta*e2[2];
+          x[0] = p1[0] + static_cast<KK_POS_FLOAT>(alpha*e1[0]) + static_cast<KK_POS_FLOAT>(beta*e2[0]);
+          x[1] = p1[1] + static_cast<KK_POS_FLOAT>(alpha*e1[1]) + static_cast<KK_POS_FLOAT>(beta*e2[1]);
+          x[2] = p1[2] + static_cast<KK_POS_FLOAT>(alpha*e1[2]) + static_cast<KK_POS_FLOAT>(beta*e2[2]);
         }
 
         if (region_flag &&
@@ -735,40 +752,43 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
         d_isp(cand) = isp;
         for (int d = 0; d < dimension; ++d) d_x(cand, d) = x[d];
 
-        double beta_un, normalized_distbn_fn;
+        KK_FLOAT beta_un, normalized_distbn_fn;
         do {
-          do beta_un = (6.0*rand_gen.drand() - 3.0);
-          while (beta_un + scosine < 0.0);
-          normalized_distbn_fn = 2.0 * (beta_un + scosine) /
-            (scosine + sqrt(scosine*scosine + 2.0)) *
-            exp(0.5 + (0.5*scosine)*(scosine-sqrt(scosine*scosine + 2.0)) -
+          do beta_un = (static_cast<KK_FLOAT>(6.0)*static_cast<KK_FLOAT>(rand_gen.drand()) - static_cast<KK_FLOAT>(3.0));
+          while (beta_un + scosine < static_cast<KK_FLOAT>(0.0));
+          normalized_distbn_fn = static_cast<KK_FLOAT>(2.0) * (beta_un + scosine) /
+            (scosine + Kokkos::sqrt(scosine*scosine + static_cast<KK_FLOAT>(2.0))) *
+            Kokkos::exp(static_cast<KK_FLOAT>(0.5) + (static_cast<KK_FLOAT>(0.5)*scosine)*(scosine-Kokkos::sqrt(scosine*scosine + static_cast<KK_FLOAT>(2.0))) -
                 beta_un*beta_un);
-        } while (normalized_distbn_fn < rand_gen.drand());
+        } while (normalized_distbn_fn < static_cast<KK_FLOAT>(rand_gen.drand()));
 
-        double vnmag;
+        KK_FLOAT vnmag;
         if (normalflag) vnmag = beta_un*vscale + magvstream;
         else vnmag = beta_un*vscale + indot;
 
-        const double theta = MY_2PI * rand_gen.drand();
-        const double vr = vscale * sqrt(-log(drand_open(rand_gen)));
+        const KK_FLOAT theta = static_cast<KK_FLOAT>(MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
+        const KK_FLOAT vr = vscale * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
 
-        double vamag,vbmag;
+        KK_FLOAT vamag,vbmag;
         if (normalflag) {
-          vamag = vr * sin(theta);
-          vbmag = vr * cos(theta);
+          vamag = vr * Kokkos::sin(theta);
+          vbmag = vr * Kokkos::cos(theta);
         } else {
-          vamag = vr * sin(theta) + MathExtraKokkos::dot3(vstream,atan);
-          vbmag = vr * cos(theta) + MathExtraKokkos::dot3(vstream,btan);
+          vamag = vr * Kokkos::sin(theta) + static_cast<KK_FLOAT>(MathExtraKokkos::dot3(vstream,atan));
+          vbmag = vr * Kokkos::cos(theta) + static_cast<KK_FLOAT>(MathExtraKokkos::dot3(vstream,btan));
         }
 
-        d_v(cand, 0) = vnmag*normal[0] + vamag*atan[0] + vbmag*btan[0];
-        d_v(cand, 1) = vnmag*normal[1] + vamag*atan[1] + vbmag*btan[1];
-        d_v(cand, 2) = vnmag*normal[2] + vamag*atan[2] + vbmag*btan[2];
+        d_v(cand, 0) = vnmag*static_cast<KK_FLOAT>(normal[0]) +
+            vamag*static_cast<KK_FLOAT>(atan[0]) + vbmag*static_cast<KK_FLOAT>(btan[0]);
+        d_v(cand, 1) = vnmag*static_cast<KK_FLOAT>(normal[1]) +
+            vamag*static_cast<KK_FLOAT>(atan[1]) + vbmag*static_cast<KK_FLOAT>(btan[1]);
+        d_v(cand, 2) = vnmag*static_cast<KK_FLOAT>(normal[2]) +
+            vamag*static_cast<KK_FLOAT>(atan[2]) + vbmag*static_cast<KK_FLOAT>(btan[2]);
 
         d_erot(cand) = particle_kk_copy.obj.erot(ispecies,temp_rot,rand_gen);
         d_evib(cand) = particle_kk_copy.obj.evib(ispecies,temp_vib,rand_gen);
         d_id(cand) = MAXSMALLINT*rand_gen.drand();
-        d_dtremain(cand) = dt * rand_gen.drand();
+        d_dtremain(cand) = static_cast<KK_POS_FLOAT>(dt) * static_cast<KK_POS_FLOAT>(rand_gen.drand());
       }
 
       nsingle += nactual;
@@ -784,54 +804,55 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
     // use cummulative fractions to assign species for each insertion
     // if requested, override cummulative from mixture with cummulative for isurf
 
-    double* cummulative = fractions_custom_flag ?
+    KK_FLOAT* cummulative = fractions_custom_flag ?
       &d_cummulative_custom(isurf,0) : d_cummulative_mix.data();
 
     int nactual = 0;
     for (int m = 0; m < ninsert; m++) {
       const int cand = start + m;
-      const double rn = rand_gen.drand();
+      const double rn = rand_gen.drand(); // KK_DOUBLE: selects an index, can round to 1 in float
       int isp = 0;
-      while (cummulative[isp] < rn) isp++;
+      while (static_cast<double>(cummulative[isp]) < rn) isp++; // KK_DOUBLE: cumulative draw
 
-      double vscale = (subsonic_style == PONLY || subsonic_style == MFLOW || temp_custom_flag) ?
-        d_vscale(i, isp) : d_vscale_mix(isp);
+      KK_FLOAT vscale = (subsonic_style == PONLY || subsonic_style == MFLOW || temp_custom_flag) ?
+        static_cast<KK_FLOAT>(d_vscale(i, isp)) : d_vscale_mix(isp);
 
       const int ispecies = d_mspecies[isp];
-      const double scosine = indot / vscale;
+      const KK_FLOAT scosine = indot / vscale;
 
-      double x[3];
+      KK_POS_FLOAT x[3];
       if (dimension == 2) {
-        double rn = rand_gen.drand();
-        double* p1 = &d_path(i,0);
-        double* p2 = &d_path(i,3);
+        KK_FLOAT rn = static_cast<KK_FLOAT>(rand_gen.drand());
+        KK_POS_FLOAT* p1 = &d_path(i,0);
+        KK_POS_FLOAT* p2 = &d_path(i,3);
         if (axisymmetric && p1[1] != p2[1])
-          rn = (sqrt(p1[1]*p1[1] + rn*(p2[1]*p2[1]-p1[1]*p1[1])) - p1[1]) /
-            (p2[1]-p1[1]);
-        x[0] = p1[0] + rn * (p2[0]-p1[0]);
-        x[1] = p1[1] + rn * (p2[1]-p1[1]);
+          rn = static_cast<KK_FLOAT>((Kokkos::sqrt(p1[1]*p1[1] +
+            static_cast<KK_POS_FLOAT>(rn)*(p2[1]*p2[1]-p1[1]*p1[1])) - p1[1]) /
+            (p2[1]-p1[1]));
+        x[0] = p1[0] + static_cast<KK_POS_FLOAT>(rn) * (p2[0]-p1[0]);
+        x[1] = p1[1] + static_cast<KK_POS_FLOAT>(rn) * (p2[1]-p1[1]);
         x[2] = 0.0;
       } else {
-        const double rn = rand_gen.drand();
+        const double rn = rand_gen.drand(); // KK_DOUBLE: selects an index, can round to 1 in float
         int ntri = task_i.npoint - 2;
         int n;
         for (n = 0; n < ntri; n++)
-          if (rn < d_fracarea(i,n)) break;
-        double* p1 = &d_path(i,0);
-        double* p2 = &d_path(i,3*(n+1));
-        double* p3 = &d_path(i,3*(n+2));
-        double e1[3],e2[3];
+          if (rn < static_cast<double>(d_fracarea(i,n))) break; // KK_DOUBLE: cumulative draw
+        KK_POS_FLOAT* p1 = &d_path(i,0);
+        KK_POS_FLOAT* p2 = &d_path(i,3*(n+1));
+        KK_POS_FLOAT* p3 = &d_path(i,3*(n+2));
+        KK_FLOAT e1[3],e2[3];
         MathExtraKokkos::sub3(p2,p1,e1);
         MathExtraKokkos::sub3(p3,p1,e2);
-        double alpha = rand_gen.drand();
-        double beta = rand_gen.drand();
-        if (alpha+beta > 1.0) {
-          alpha = 1.0 - alpha;
-          beta = 1.0 - beta;
+        KK_FLOAT alpha = static_cast<KK_FLOAT>(rand_gen.drand());
+        KK_FLOAT beta = static_cast<KK_FLOAT>(rand_gen.drand());
+        if (alpha+beta > static_cast<KK_FLOAT>(1.0)) {
+          alpha = static_cast<KK_FLOAT>(1.0) - alpha;
+          beta = static_cast<KK_FLOAT>(1.0) - beta;
         }
-        x[0] = p1[0] + alpha*e1[0] + beta*e2[0];
-        x[1] = p1[1] + alpha*e1[1] + beta*e2[1];
-        x[2] = p1[2] + alpha*e1[2] + beta*e2[2];
+        x[0] = p1[0] + static_cast<KK_POS_FLOAT>(alpha*e1[0]) + static_cast<KK_POS_FLOAT>(beta*e2[0]);
+        x[1] = p1[1] + static_cast<KK_POS_FLOAT>(alpha*e1[1]) + static_cast<KK_POS_FLOAT>(beta*e2[1]);
+        x[2] = p1[2] + static_cast<KK_POS_FLOAT>(alpha*e1[2]) + static_cast<KK_POS_FLOAT>(beta*e2[2]);
       }
 
       if (region_flag &&
@@ -844,41 +865,44 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_perform_task, const int &i, in
       d_isp(cand) = isp;
       for (int d = 0; d < dimension; ++d) d_x(cand, d) = x[d];
 
-      double beta_un, normalized_distbn_fn;
+      KK_FLOAT beta_un, normalized_distbn_fn;
       do {
         do {
-          beta_un = (6.0*rand_gen.drand() - 3.0);
-        } while (beta_un + scosine < 0.0);
-        normalized_distbn_fn = 2.0 * (beta_un + scosine) /
-          (scosine + sqrt(scosine*scosine + 2.0)) *
-          exp(0.5 + (0.5*scosine)*(scosine-sqrt(scosine*scosine + 2.0)) -
+          beta_un = (static_cast<KK_FLOAT>(6.0)*static_cast<KK_FLOAT>(rand_gen.drand()) - static_cast<KK_FLOAT>(3.0));
+        } while (beta_un + scosine < static_cast<KK_FLOAT>(0.0));
+        normalized_distbn_fn = static_cast<KK_FLOAT>(2.0) * (beta_un + scosine) /
+          (scosine + Kokkos::sqrt(scosine*scosine + static_cast<KK_FLOAT>(2.0))) *
+          Kokkos::exp(static_cast<KK_FLOAT>(0.5) + (static_cast<KK_FLOAT>(0.5)*scosine)*(scosine-Kokkos::sqrt(scosine*scosine + static_cast<KK_FLOAT>(2.0))) -
               beta_un*beta_un);
-      } while (normalized_distbn_fn < rand_gen.drand());
+      } while (normalized_distbn_fn < static_cast<KK_FLOAT>(rand_gen.drand()));
 
-      double vnmag;
+      KK_FLOAT vnmag;
       if (normalflag) vnmag = beta_un*vscale + magvstream;
       else vnmag = beta_un*vscale + indot;
 
-      const double theta = MY_2PI * rand_gen.drand();
-      const double vr = vscale * sqrt(-log(drand_open(rand_gen)));
+      const KK_FLOAT theta = static_cast<KK_FLOAT>(MY_2PI) * static_cast<KK_FLOAT>(rand_gen.drand());
+      const KK_FLOAT vr = vscale * Kokkos::sqrt(-Kokkos::log(static_cast<KK_FLOAT>(drand_open(rand_gen))));
 
-      double vamag,vbmag;
+      KK_FLOAT vamag,vbmag;
       if (normalflag) {
-        vamag = vr * sin(theta);
-        vbmag = vr * cos(theta);
+        vamag = vr * Kokkos::sin(theta);
+        vbmag = vr * Kokkos::cos(theta);
       } else {
-        vamag = vr * sin(theta) + MathExtraKokkos::dot3(vstream,atan);
-        vbmag = vr * cos(theta) + MathExtraKokkos::dot3(vstream,btan);
+        vamag = vr * Kokkos::sin(theta) + static_cast<KK_FLOAT>(MathExtraKokkos::dot3(vstream,atan));
+        vbmag = vr * Kokkos::cos(theta) + static_cast<KK_FLOAT>(MathExtraKokkos::dot3(vstream,btan));
       }
 
-      d_v(cand, 0) = vnmag*normal[0] + vamag*atan[0] + vbmag*btan[0];
-      d_v(cand, 1) = vnmag*normal[1] + vamag*atan[1] + vbmag*btan[1];
-      d_v(cand, 2) = vnmag*normal[2] + vamag*atan[2] + vbmag*btan[2];
+      d_v(cand, 0) = vnmag*static_cast<KK_FLOAT>(normal[0]) +
+          vamag*static_cast<KK_FLOAT>(atan[0]) + vbmag*static_cast<KK_FLOAT>(btan[0]);
+      d_v(cand, 1) = vnmag*static_cast<KK_FLOAT>(normal[1]) +
+          vamag*static_cast<KK_FLOAT>(atan[1]) + vbmag*static_cast<KK_FLOAT>(btan[1]);
+      d_v(cand, 2) = vnmag*static_cast<KK_FLOAT>(normal[2]) +
+          vamag*static_cast<KK_FLOAT>(atan[2]) + vbmag*static_cast<KK_FLOAT>(btan[2]);
 
       d_erot(cand) = particle_kk_copy.obj.erot(ispecies,temp_rot,rand_gen);
       d_evib(cand) = particle_kk_copy.obj.evib(ispecies,temp_vib,rand_gen);
       d_id(cand) = MAXSMALLINT*rand_gen.drand();
-      d_dtremain(cand) = dt * rand_gen.drand();
+      d_dtremain(cand) = static_cast<KK_POS_FLOAT>(dt) * static_cast<KK_POS_FLOAT>(rand_gen.drand());
     }
 
     nsingle += nactual;
@@ -904,7 +928,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_insert_particles<ATOMIC_REDUCT
   auto isp = d_isp(cand);
   auto ispecies = d_mspecies(isp);
 
-  double x[3];
+  KK_POS_FLOAT x[3];
   for (int d = 0; d < dimension; ++d) x[d] = d_x(cand, d);
   for (int d = dimension; d < 3; ++d) x[d] = 0;
 
@@ -913,7 +937,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_insert_particles<ATOMIC_REDUCT
   auto id = d_id(cand);
   auto dtremain = d_dtremain(cand);
 
-  double v[3];
+  KK_FLOAT v[3];
   for (int d = 0; d < 3; ++d) v[d] = d_v(cand, d);
 
   auto inew = d_cands2new(cand);
@@ -926,6 +950,7 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_insert_particles<ATOMIC_REDUCT
 
   p->flag = PSURF + 1 + isurf;
   p->dtremain = dtremain;
+  if (cellweightflag) p->weight = static_cast<KK_FLOAT>(d_cinfo[pcell].weight);
 
   if (nsurf_tally)
     for (int k = 0; k < nsurf_tally; k++)
@@ -982,36 +1007,39 @@ void FixEmitSurfKokkos::subsonic_inflow()
 KOKKOS_INLINE_FUNCTION
 void FixEmitSurfKokkos::operator()(TagFixEmitSurf_subsonic_inflow, const int &i) const
 {
-  double *vstream = d_tasks(i).vstream;
+  double *vstream = d_tasks(i).vstream;  // KK_DOUBLE: Task data is double
 
   // indot = vstream dotted into inward surf normal
   // depends on normalflag, same as FixEmitSurf::subsonic_inflow()
 
-  double indot;
-  if (normalflag) indot = magvstream;
+  KK_FLOAT indot;
+  if (normalflag) indot = static_cast<KK_FLOAT>(magvstream);
   else {
     const surfint isurf = d_tasks(i).isurf;
-    double *normal = (dimension == 2) ? d_lines[isurf].norm : d_tris[isurf].norm;
-    indot = vstream[0]*normal[0] + vstream[1]*normal[1];
-    if (dimension != 2) indot += vstream[2]*normal[2];
+    KK_POS_FLOAT *normal = (dimension == 2) ? d_lines[isurf].norm : d_tris[isurf].norm;
+    indot = static_cast<KK_FLOAT>(vstream[0])*static_cast<KK_FLOAT>(normal[0]) +
+      static_cast<KK_FLOAT>(vstream[1])*static_cast<KK_FLOAT>(normal[1]);
+    if (dimension != 2) indot += static_cast<KK_FLOAT>(vstream[2])*static_cast<KK_FLOAT>(normal[2]);
   }
 
-  const double area = d_tasks(i).area;
-  const double nrho = d_tasks(i).nrho;
-  const double temp_thermal = d_tasks(i).temp_thermal;
+  const KK_FLOAT area = static_cast<KK_FLOAT>(d_tasks(i).area);
+  const KK_FLOAT nrho = static_cast<KK_FLOAT>(d_tasks(i).nrho);
+  const KK_FLOAT temp_thermal = static_cast<KK_FLOAT>(d_tasks(i).temp_thermal);
   const int icell = d_tasks(i).icell;
 
-  double ntarget = 0.0;
+  KK_FLOAT ntarget = 0.0;
   for (int isp = 0; isp < nspecies; isp++) {
-    const double mass = d_species_all[d_mspecies[isp]].mass;
-    const double vscale = sqrt(2.0 * boltz * temp_thermal / mass);
-    double ntargetsp = mol_inflow_kokkos(indot,vscale,d_fraction[isp]);
-    ntargetsp *= nrho*area*dt / fnum;
-    ntargetsp /= d_cinfo[icell].weight;
+    const KK_ACC_FLOAT mass = d_species_all[d_mspecies[isp]].mass;
+    const KK_FLOAT vscale = static_cast<KK_FLOAT>(Kokkos::sqrt(static_cast<double>(2.0) * boltz *  // KK_DOUBLE: mass is double
+      static_cast<double>(temp_thermal) / mass));  // KK_DOUBLE: mass is double
+    KK_FLOAT ntargetsp = mol_inflow_kokkos(indot,vscale,d_fraction[isp]);
+    ntargetsp = static_cast<KK_FLOAT>(static_cast<double>(ntargetsp) *  // KK_DOUBLE: count, as before
+      (static_cast<double>(nrho*area)*dt / fnum));  // KK_DOUBLE: count, as before
+    ntargetsp = static_cast<KK_FLOAT>(static_cast<double>(ntargetsp) / d_cinfo[icell].weight); // KK_DOUBLE: weight
     ntarget += ntargetsp;
-    if (perspecies) d_ntargetsp(i,isp) = ntargetsp;
+    if (perspecies) d_ntargetsp(i,isp) = static_cast<KK_ACC_FLOAT>(ntargetsp);
   }
-  d_tasks(i).ntarget = ntarget;
+  d_tasks(i).ntarget = static_cast<double>(ntarget);  // KK_DOUBLE: Task data is double
   if (ntarget >= MAXSMALLINT)
     Kokkos::abort("Fix emit/surf subsonic insertion count exceeds 32-bit int");
 }
@@ -1100,7 +1128,7 @@ void FixEmitSurfKokkos::subsonic_grid()
 
   if (!subsonic_warning) {
     if (d_tempmax.data() == nullptr)
-      d_tempmax = DAT::t_float_scalar("emit/surf:tempmax");
+      d_tempmax = DAT::t_kkfloat_scalar("emit/surf:tempmax");
     Kokkos::deep_copy(d_tempmax,0.0);
   }
 
@@ -1122,8 +1150,9 @@ void FixEmitSurfKokkos::subsonic_grid()
   // test if any task has invalid thermal temperature for first time
 
   if (!subsonic_warning) {
-    double tempmax = 0.0;
-    Kokkos::deep_copy(tempmax,d_tempmax);
+    KK_FLOAT tempmax_kk = 0.0;
+    Kokkos::deep_copy(tempmax_kk,d_tempmax);
+    const double tempmax = static_cast<double>(tempmax_kk);
     int temp_exceed_flag = 0;
     if (tempmax > TEMPLIMIT) temp_exceed_flag = 1;
     subsonic_warning = subsonic_temperature_check(temp_exceed_flag,tempmax);
@@ -1140,10 +1169,10 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_subsonic_grid, const int &i) c
   // mv = mass*velocity terms, masstot = total mass
   // gamma = rotational/tranlational DOFs
 
-  double mv[4];
+  KK_ACC_FLOAT mv[4];
   mv[0] = mv[1] = mv[2] = mv[3] = 0.0;
-  double masstot = 0.0;
-  double gamma = 0.0;
+  KK_ACC_FLOAT masstot = 0.0;
+  KK_FLOAT gamma = 0.0;
 
   // d_plist orders particles by increasing index.  The non-Kokkos path walks
   // whichever linked list is current: the one Particle::sort() builds (head =
@@ -1162,14 +1191,14 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_subsonic_grid, const int &i) c
 #endif
     const int ip = d_plist(icell,n);
     const int ispecies = d_subsonic_particles[ip].ispecies;
-    const double mass = d_species_all[ispecies].mass;
-    const double *v = d_subsonic_particles[ip].v;
-    mv[0] += mass*v[0];
-    mv[1] += mass*v[1];
-    mv[2] += mass*v[2];
-    mv[3] += mass * (v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    const KK_ACC_FLOAT mass = d_species_all[ispecies].mass;
+    const KK_FLOAT *v = d_subsonic_particles[ip].v;
+    mv[0] += mass*static_cast<KK_ACC_FLOAT>(v[0]);
+    mv[1] += mass*static_cast<KK_ACC_FLOAT>(v[1]);
+    mv[2] += mass*static_cast<KK_ACC_FLOAT>(v[2]);
+    mv[3] += mass * static_cast<KK_ACC_FLOAT>(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
     masstot += mass;
-    gamma += 1.0 + 2.0 / (3.0 + d_species_all[ispecies].rotdof);
+    gamma += static_cast<KK_FLOAT>(1.0) + static_cast<KK_FLOAT>(2.0) / (static_cast<KK_FLOAT>(3.0) + d_species_all[ispecies].rotdof);
   }
 
   // compute/store nrho, 3 temps, vstream for task
@@ -1182,75 +1211,79 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_subsonic_grid, const int &i) c
   // the average is kept in vcom, not vstream, so the PONLY pressure
   //   correction added below is applied once and not integrated over steps
 
-  double vnew[3];
-  if (np && masstot > 0.0) {
-    vnew[0] = mv[0] / masstot;
-    vnew[1] = mv[1] / masstot;
-    vnew[2] = mv[2] / masstot;
+  KK_FLOAT vnew[3];
+  if (np && masstot > static_cast<KK_ACC_FLOAT>(0.0)) {
+    vnew[0] = static_cast<KK_FLOAT>(mv[0] / masstot);
+    vnew[1] = static_cast<KK_FLOAT>(mv[1] / masstot);
+    vnew[2] = static_cast<KK_FLOAT>(mv[2] / masstot);
   } else vnew[0] = vnew[1] = vnew[2] = 0.0;
 
-  double *vcom = d_tasks(i).vcom;
-  vcom[0] = acoef*vnew[0] + (1.0-acoef)*vcom[0];
-  vcom[1] = acoef*vnew[1] + (1.0-acoef)*vcom[1];
-  vcom[2] = acoef*vnew[2] + (1.0-acoef)*vcom[2];
+  double *vcom = d_tasks(i).vcom;  // KK_DOUBLE: precision_map.json keep_double_identifiers
+  vcom[0] = acoef*static_cast<double>(vnew[0]) + (static_cast<double>(1.0)-acoef)*vcom[0];  // KK_DOUBLE: vcom is double
+  vcom[1] = acoef*static_cast<double>(vnew[1]) + (static_cast<double>(1.0)-acoef)*vcom[1];  // KK_DOUBLE: vcom is double
+  vcom[2] = acoef*static_cast<double>(vnew[2]) + (static_cast<double>(1.0)-acoef)*vcom[2];  // KK_DOUBLE: vcom is double
 
-  double *vstream = d_tasks(i).vstream;
+  double *vstream = d_tasks(i).vstream;  // KK_DOUBLE: precision_map.json keep_double_identifiers
   vstream[0] = vcom[0];
   vstream[1] = vcom[1];
   vstream[2] = vcom[2];
 
-  double temp_thermal_cell;
+  KK_ACC_FLOAT temp_thermal_cell;
 
   if (subsonic_style == PTBOTH) {
     d_tasks(i).nrho = nsubsonic;
     temp_thermal_cell = tsubsonic;
 
   } else {
-    const double nrho_cell = np * fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
-    const double massrho_cell = masstot * fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
+    const KK_ACC_FLOAT nrho_cell = np * fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
+    const KK_ACC_FLOAT massrho_cell = masstot * fnum * d_cinfo[icell].weight / d_cinfo[icell].volume;
     if (np > 1) {
-      const double ke = mv[3]/np -
+      const KK_ACC_FLOAT ke = mv[3]/np -
         (mv[0]*mv[0] + mv[1]*mv[1] + mv[2]*mv[2])/np/masstot;
       temp_thermal_cell = tprefactor * ke;
       // thermal ke negligible vs total ke (all particles at COM velocity):
       // ke is pure roundoff of either sign, treat cell as cold
-      if (ke <= 1.0e-10 * mv[3]/np) temp_thermal_cell = 0.0;
+      if (ke <= static_cast<KK_ACC_FLOAT>(1.0e-10) * mv[3]/np) temp_thermal_cell = 0.0;
     } else temp_thermal_cell = temp_thermal_mix;
 
-    const double press_cell = nrho_cell * boltz * temp_thermal_cell;
-    double soundspeed_cell;
-    if (np && temp_thermal_cell > 0.0) {
-      const double mass_cell = masstot / np;
-      const double gamma_cell = gamma / np;
-      soundspeed_cell = sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
+    const KK_ACC_FLOAT press_cell = nrho_cell * boltz * temp_thermal_cell;
+    KK_ACC_FLOAT soundspeed_cell;
+    if (np && temp_thermal_cell > static_cast<KK_ACC_FLOAT>(0.0)) {
+      const KK_ACC_FLOAT mass_cell = masstot / np;
+      const KK_ACC_FLOAT gamma_cell = static_cast<KK_ACC_FLOAT>(gamma / np);
+      soundspeed_cell = Kokkos::sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
     } else soundspeed_cell = soundspeed_mixture;
 
     d_tasks(i).nrho = nrho_cell +
       (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell);
     temp_thermal_cell = psubsonic / (boltz * d_tasks(i).nrho);
-    if (!subsonic_warning && temp_thermal_cell > TEMPLIMIT)
-      Kokkos::atomic_max(&d_tempmax(),temp_thermal_cell);
+    if (!subsonic_warning && temp_thermal_cell > static_cast<KK_ACC_FLOAT>(TEMPLIMIT))
+      Kokkos::atomic_max(&d_tempmax(),static_cast<KK_FLOAT>(temp_thermal_cell));
 
     // adjust COM vstream by difference between
     //   cell pressure and subsonic target pressure
     // normal = direction of difference, depends on normalflag
 
-    const double *normal;
+    KK_POS_FLOAT normal[3];
     if (normalflag) {
       const surfint isurf = d_tasks(i).isurf;
-      normal = (dimension == 2) ? d_lines[isurf].norm : d_tris[isurf].norm;
-    } else normal = norm_vstream;
+      const KK_POS_FLOAT *snorm = (dimension == 2) ? d_lines[isurf].norm : d_tris[isurf].norm;
+      for (int k = 0; k < 3; k++) normal[k] = snorm[k];
+    } else {
+      for (int k = 0; k < 3; k++) normal[k] = static_cast<KK_POS_FLOAT>(norm_vstream[k]);
+    }
 
-    if (np && massrho_cell*soundspeed_cell > 0.0) {
-      const double vsmag = (psubsonic - press_cell) / (massrho_cell*soundspeed_cell);
-      vstream[0] += vsmag*normal[0];
-      vstream[1] += vsmag*normal[1];
-      vstream[2] += vsmag*normal[2];
+    if (np && massrho_cell*soundspeed_cell > static_cast<KK_ACC_FLOAT>(0.0)) {
+      const KK_FLOAT vsmag =
+        static_cast<KK_FLOAT>((psubsonic - press_cell) / (massrho_cell*soundspeed_cell));
+      vstream[0] += static_cast<double>(vsmag*static_cast<KK_FLOAT>(normal[0]));  // KK_DOUBLE: vstream is double
+      vstream[1] += static_cast<double>(vsmag*static_cast<KK_FLOAT>(normal[1]));  // KK_DOUBLE: vstream is double
+      vstream[2] += static_cast<double>(vsmag*static_cast<KK_FLOAT>(normal[2]));  // KK_DOUBLE: vstream is double
     }
 
     for (int m = 0; m < nspecies; m++) {
       const int ispecies = d_mspecies[m];
-      d_vscale(i,m) = sqrt(2.0 * boltz * temp_thermal_cell /
+      d_vscale(i,m) = Kokkos::sqrt(static_cast<KK_ACC_FLOAT>(2.0) * boltz * temp_thermal_cell /
                            d_species_all[ispecies].mass);
     }
   }
@@ -1341,7 +1374,7 @@ void FixEmitSurfKokkos::mflow_grid()
 }
 
 KOKKOS_INLINE_FUNCTION
-void FixEmitSurfKokkos::operator()(TagFixEmitSurf_mflow_grid, const int &i, double &S_me) const
+void FixEmitSurfKokkos::operator()(TagFixEmitSurf_mflow_grid, const int &i, double &S_me) const  // KK_DOUBLE: reduction value
 {
   const int icell = d_tasks(i).pcell;
   const int np = d_cellcount(icell);
@@ -1349,9 +1382,9 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_mflow_grid, const int &i, doub
   // accumulate needed per-particle quantities
   // mv = mass*velocity terms, masstot = total mass
 
-  double mv[3];
+  KK_ACC_FLOAT mv[3];
   mv[0] = mv[1] = mv[2] = 0.0;
-  double masstot = 0.0;
+  KK_ACC_FLOAT masstot = 0.0;
 
   // d_plist orders particles by increasing index.  The non-Kokkos path walks
   // whichever linked list is current: the one Particle::sort() builds (head =
@@ -1370,30 +1403,30 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_mflow_grid, const int &i, doub
 #endif
     const int ip = d_plist(icell,n);
     const int ispecies = d_subsonic_particles[ip].ispecies;
-    const double mass = d_species_all[ispecies].mass;
-    const double *v = d_subsonic_particles[ip].v;
-    mv[0] += mass*v[0];
-    mv[1] += mass*v[1];
-    mv[2] += mass*v[2];
+    const KK_ACC_FLOAT mass = d_species_all[ispecies].mass;
+    const KK_FLOAT *v = d_subsonic_particles[ip].v;
+    mv[0] += mass*static_cast<KK_ACC_FLOAT>(v[0]);
+    mv[1] += mass*static_cast<KK_ACC_FLOAT>(v[1]);
+    mv[2] += mass*static_cast<KK_ACC_FLOAT>(v[2]);
     masstot += mass;
   }
 
   // vcom = cell COM velocity, optionally time-averaged (window > 0)
   // acoef = 1.0 for window = 0, which reproduces the instantaneous value
 
-  double vnew[3];
-  if (np && masstot > 0.0) {
-    vnew[0] = mv[0] / masstot;
-    vnew[1] = mv[1] / masstot;
-    vnew[2] = mv[2] / masstot;
+  KK_FLOAT vnew[3];
+  if (np && masstot > static_cast<KK_ACC_FLOAT>(0.0)) {
+    vnew[0] = static_cast<KK_FLOAT>(mv[0] / masstot);
+    vnew[1] = static_cast<KK_FLOAT>(mv[1] / masstot);
+    vnew[2] = static_cast<KK_FLOAT>(mv[2] / masstot);
   } else vnew[0] = vnew[1] = vnew[2] = 0.0;
 
-  double *vcom = d_tasks(i).vcom;
-  vcom[0] = acoef*vnew[0] + (1.0-acoef)*vcom[0];
-  vcom[1] = acoef*vnew[1] + (1.0-acoef)*vcom[1];
-  vcom[2] = acoef*vnew[2] + (1.0-acoef)*vcom[2];
+  double *vcom = d_tasks(i).vcom;  // KK_DOUBLE: precision_map.json keep_double_identifiers
+  vcom[0] = acoef*static_cast<double>(vnew[0]) + (static_cast<double>(1.0)-acoef)*vcom[0];  // KK_DOUBLE: vcom is double
+  vcom[1] = acoef*static_cast<double>(vnew[1]) + (static_cast<double>(1.0)-acoef)*vcom[1];  // KK_DOUBLE: vcom is double
+  vcom[2] = acoef*static_cast<double>(vnew[2]) + (static_cast<double>(1.0)-acoef)*vcom[2];  // KK_DOUBLE: vcom is double
 
-  double *vstream = d_tasks(i).vstream;
+  double *vstream = d_tasks(i).vstream;  // KK_DOUBLE: precision_map.json keep_double_identifiers
   vstream[0] = vcom[0];
   vstream[1] = vcom[1];
   vstream[2] = vcom[2];
@@ -1406,30 +1439,33 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_mflow_grid, const int &i, doub
   d_tasks(i).temp_rot = d_tasks(i).temp_vib = tmflow;
 
   for (int isp = 0; isp < nspecies; isp++)
-    d_vscale(i,isp) = sqrt(2.0 * boltz * tmflow /
+    d_vscale(i,isp) = Kokkos::sqrt(static_cast<KK_ACC_FLOAT>(2.0) * boltz * tmflow /
                            d_species_all[d_mspecies[isp]].mass);
 
   // indot identical to the subsonic_inflow tail and perform_task
 
-  double indot;
-  if (normalflag) indot = magvstream;
+  KK_FLOAT indot;
+  if (normalflag) indot = static_cast<KK_FLOAT>(magvstream);
   else {
     const surfint isurf = d_tasks(i).isurf;
-    double *normal = (dimension == 2) ? d_lines[isurf].norm : d_tris[isurf].norm;
-    indot = vstream[0]*normal[0] + vstream[1]*normal[1];
-    if (dimension != 2) indot += vstream[2]*normal[2];
+    KK_POS_FLOAT *normal = (dimension == 2) ? d_lines[isurf].norm : d_tris[isurf].norm;
+    indot = static_cast<KK_FLOAT>(vstream[0])*static_cast<KK_FLOAT>(normal[0]) +
+      static_cast<KK_FLOAT>(vstream[1])*static_cast<KK_FLOAT>(normal[1]);
+    if (dimension != 2) indot += static_cast<KK_FLOAT>(vstream[2])*static_cast<KK_FLOAT>(normal[2]);
   }
 
   // mass weighting depends on how perform_task picks the species
 
-  double fluxmass = 0.0;
+  KK_FLOAT fluxmass = 0.0;
   for (int isp = 0; isp < nspecies; isp++) {
-    const double flux = mol_inflow_kokkos(indot,d_vscale(i,isp),d_fraction[isp]);
-    if (perspecies) fluxmass += flux * d_species_all[d_mspecies[isp]].mass;
-    else fluxmass += flux * avemass_mixture;
+    const KK_FLOAT flux = mol_inflow_kokkos(indot,static_cast<KK_FLOAT>(d_vscale(i,isp)),d_fraction[isp]);
+    if (perspecies) fluxmass = static_cast<KK_FLOAT>(static_cast<double>(fluxmass) +  // KK_DOUBLE: mass is double
+      static_cast<double>(flux) * d_species_all[d_mspecies[isp]].mass);  // KK_DOUBLE: mass is double
+    else fluxmass = static_cast<KK_FLOAT>(static_cast<double>(fluxmass) +  // KK_DOUBLE: mass is double
+      static_cast<double>(flux) * avemass_mixture);  // KK_DOUBLE: mass is double
   }
 
-  S_me += fluxmass * d_tasks(i).area;
+  S_me += static_cast<double>(fluxmass) * d_tasks(i).area;  // KK_DOUBLE: reduction value
 }
 
 KOKKOS_INLINE_FUNCTION
@@ -1485,13 +1521,13 @@ void FixEmitSurfKokkos::grow_task()
 void FixEmitSurfKokkos::realloc_nspecies()
 {
   if (perspecies) {
-    k_ntargetsp = DAT::tdual_float_2d_lr("emit/surf:ntargetsp",ntaskmax,nspecies);
+    k_ntargetsp = DAT::ttransform_kkacc_2d_lr("emit/surf:ntargetsp",ntaskmax,nspecies);
     d_ntargetsp = k_ntargetsp.view_device();
     for (int i = 0; i < ntaskmax; i++)
       tasks[i].ntargetsp = &k_ntargetsp.view_host()(i,0);
   }
   if (subsonic_style == PONLY || subsonic_style == MFLOW || temp_custom_flag) {
-    k_vscale = DAT::tdual_float_2d_lr("emit/surf:vscale",ntaskmax,nspecies);
+    k_vscale = DAT::ttransform_kkacc_2d_lr("emit/surf:vscale",ntaskmax,nspecies);
     d_vscale = k_vscale.view_device();
     for (int i = 0; i < ntaskmax; i++)
       tasks[i].vscale = &k_vscale.view_host()(i,0);

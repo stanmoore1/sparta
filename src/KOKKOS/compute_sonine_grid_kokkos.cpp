@@ -185,12 +185,12 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_vcom_init_
   const kk_scatter_index icell = d_particles[i].icell;
   if (!(d_cinfo[icell].mask & groupbit)) return;
 
-  const double mass = d_species[ispecies].mass;
-  double *v = d_particles[i].v;
+  const KK_ACC_FLOAT mass = d_species[ispecies].mass;
+  KK_FLOAT *v = d_particles[i].v;
 
-  a_vcom_tally(icell,igroup,0) += mass * v[0];
-  a_vcom_tally(icell,igroup,1) += mass * v[1];
-  a_vcom_tally(icell,igroup,2) += mass * v[2];
+  a_vcom_tally(icell,igroup,0) += mass * static_cast<KK_ACC_FLOAT>(v[0]);
+  a_vcom_tally(icell,igroup,1) += mass * static_cast<KK_ACC_FLOAT>(v[1]);
+  a_vcom_tally(icell,igroup,2) += mass * static_cast<KK_ACC_FLOAT>(v[2]);
   a_vcom_tally(icell,igroup,3) += mass;
 }
 
@@ -210,19 +210,19 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_vcom, cons
     if (igroup < 0) continue;
     if (!(d_cinfo[icell].mask & groupbit)) continue;
 
-    const double mass = d_species[ispecies].mass;
-    double *v = d_particles[i].v;
+    const KK_ACC_FLOAT mass = d_species[ispecies].mass;
+    KK_FLOAT *v = d_particles[i].v;
 
-    d_vcom(icell,igroup,0) += mass * v[0];
-    d_vcom(icell,igroup,1) += mass * v[1];
-    d_vcom(icell,igroup,2) += mass * v[2];
+    d_vcom(icell,igroup,0) += mass * static_cast<KK_ACC_FLOAT>(v[0]);
+    d_vcom(icell,igroup,1) += mass * static_cast<KK_ACC_FLOAT>(v[1]);
+    d_vcom(icell,igroup,2) += mass * static_cast<KK_ACC_FLOAT>(v[2]);
     d_vcom(icell,igroup,3) += mass;
   }
 
-  double norm;
+  KK_ACC_FLOAT norm;
   for (int j=0; j<ngroup; j++) {
     norm = d_vcom(icell,j,3);
-    if (norm == 0.0) continue;
+    if (norm == static_cast<KK_ACC_FLOAT>(0.0)) continue;
     d_vcom(icell,j,0) /= norm;
     d_vcom(icell,j,1) /= norm;
     d_vcom(icell,j,2) /= norm;
@@ -233,10 +233,10 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_vcom, cons
 
 KOKKOS_INLINE_FUNCTION
 void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_normalize_vcom, const int &icell) const {
-  double norm;
+  KK_ACC_FLOAT norm;
   for (int j=0; j<ngroup; j++) {
     norm = d_vcom(icell,j,3);
-    if (norm == 0.0) continue;
+    if (norm == static_cast<KK_ACC_FLOAT>(0.0)) continue;
     d_vcom(icell,j,0) /= norm;
     d_vcom(icell,j,1) /= norm;
     d_vcom(icell,j,2) /= norm;
@@ -263,18 +263,18 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_per_grid_a
 
   int k = igroup*npergroup;
 
-  const double mass = d_species[ispecies].mass;
-  double *v = d_particles[i].v;
+  const KK_ACC_FLOAT mass = d_species[ispecies].mass;
+  KK_FLOAT *v = d_particles[i].v;
   a_tally(icell,k++) += mass;
 
-  double vthermal[3];
-  double csq;
-  vthermal[0] = v[0] - d_vcom(icell,igroup,0);
-  vthermal[1] = v[1] - d_vcom(icell,igroup,1);
-  vthermal[2] = v[2] - d_vcom(icell,igroup,2);
+  KK_ACC_FLOAT vthermal[3];
+  KK_ACC_FLOAT csq;
+  vthermal[0] = static_cast<KK_ACC_FLOAT>(v[0]) - d_vcom(icell,igroup,0);
+  vthermal[1] = static_cast<KK_ACC_FLOAT>(v[1]) - d_vcom(icell,igroup,1);
+  vthermal[2] = static_cast<KK_ACC_FLOAT>(v[2]) - d_vcom(icell,igroup,2);
   csq = vthermal[0]*vthermal[0] + vthermal[1]*vthermal[1] + vthermal[2]*vthermal[2];
 
-  double value;
+  KK_ACC_FLOAT value;
   for (int m=0; m<nvalue; m++) {
     if (d_which[m] == AMOM) {
       value = mass*vthermal[d_moment[m]] * csq;
@@ -310,20 +310,20 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_per_grid, 
     if (igroup < 0) continue;
     if (!(d_cinfo[icell].mask & groupbit)) continue;
 
-    const double mass = d_species[ispecies].mass;
-    double *v = d_particles[i].v;
+    const KK_ACC_FLOAT mass = d_species[ispecies].mass;
+    KK_FLOAT *v = d_particles[i].v;
 
     int k = igroup*npergroup;
     d_tally(icell,k++) += mass;
 
-    double vthermal[3];
-    double csq;
-    vthermal[0] = v[0] - d_vcom(icell,igroup,0);
-    vthermal[1] = v[1] - d_vcom(icell,igroup,1);
-    vthermal[2] = v[2] - d_vcom(icell,igroup,2);
+    KK_ACC_FLOAT vthermal[3];
+    KK_ACC_FLOAT csq;
+    vthermal[0] = static_cast<KK_ACC_FLOAT>(v[0]) - d_vcom(icell,igroup,0);
+    vthermal[1] = static_cast<KK_ACC_FLOAT>(v[1]) - d_vcom(icell,igroup,1);
+    vthermal[2] = static_cast<KK_ACC_FLOAT>(v[2]) - d_vcom(icell,igroup,2);
     csq = vthermal[0]*vthermal[0] + vthermal[1]*vthermal[1] + vthermal[2]*vthermal[2];
 
-    double value;
+    KK_ACC_FLOAT value;
     for (int m=0; m<nvalue; m++) {
       if (d_which[m] == AMOM) {
         value = mass*vthermal[d_moment[m]] * csq;
@@ -352,7 +352,7 @@ void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_compute_per_grid, 
    also return cols = ptr to list of columns in tally for this index
 ------------------------------------------------------------------------- */
 
-int ComputeSonineGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr_big &d_array)
+int ComputeSonineGridKokkos::query_tally_grid_kokkos(DAT::t_kkacc_2d_lr_big &d_array)
 {
   d_array = d_tally;
   return 0;
@@ -374,9 +374,9 @@ int ComputeSonineGridKokkos::query_tally_grid_kokkos(DAT::t_float_2d_lr_big &d_a
 
 void ComputeSonineGridKokkos::post_process_grid_kokkos(int index,
                                                          int nsample,
-                                                         DAT::t_float_2d_lr_big d_etally,
+                                                         DAT::t_kkacc_2d_lr_big d_etally,
                                                          int *emap,
-                                                         DAT::t_float_1d_strided_big d_vec)
+                                                         DAT::t_kkacc_1d_strided_big d_vec)
 {
   index--;
 
@@ -404,8 +404,8 @@ void ComputeSonineGridKokkos::post_process_grid_kokkos(int index,
 KOKKOS_INLINE_FUNCTION
 void ComputeSonineGridKokkos::operator()(TagComputeSonineGrid_post_process_grid, const int &icell) const
 {
-  double norm = d_etally(icell,mass);
-  if (norm == 0.0) d_vec[icell] = 0.0;
+  KK_ACC_FLOAT norm = d_etally(icell,mass);
+  if (norm == static_cast<KK_ACC_FLOAT>(0.0)) d_vec[icell] = 0.0;
   else d_vec[icell] = d_etally(icell,numerator)/norm;
 }
 
@@ -426,7 +426,7 @@ void ComputeSonineGridKokkos::reallocate()
   d_vector_grid = k_vector_grid.view_device();
   memoryKK->create_kokkos(k_tally,tally,nglocal,ntotal,"sonine/grid:tally");
   d_tally = k_tally.view_device();
-  d_vcom = DAT::t_float_3d_big("d_vcom",nglocal,ngroup,4);
+  d_vcom = DAT::t_kkacc_3d_big("d_vcom",nglocal,ngroup,4);
 
   // host vcom is also allocated (freed by ~ComputeSonineGrid), since the
   //   host ComputeSonineGrid::compute_per_grid() runs while prewrap is set

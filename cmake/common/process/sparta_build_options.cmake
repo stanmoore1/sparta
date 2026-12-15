@@ -69,6 +69,11 @@ if(PKG_FFT)
   set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DFFT_${FFT}
                                        ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
 
+  if(FFT_SINGLE)
+    set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DFFT_SINGLE
+                                         ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
+  endif()
+
   if(NOT FFT STREQUAL "KISS")
     find_package(${FFT} REQUIRED)
 
@@ -199,6 +204,27 @@ endif()
     set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DSPARTA_KOKKOS_EXACT
                                          ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
   endif()
+  # KOKKOS_PREC selects the precision of the KOKKOS package:
+  #   double = double precision for everything (default)
+  #   mixed  = single precision for velocities, energies and per-particle
+  #            arithmetic; double for positions, geometry, and accumulations
+  #   single = single precision also for positions and geometry; tallies stay double
+  # host (non-KOKKOS) data structures are always double precision
+  string(TOLOWER ${KOKKOS_PREC} KOKKOS_PREC)
+  if(KOKKOS_PREC STREQUAL "double")
+    set(KOKKOS_PREC_SETTING "DOUBLE_DOUBLE")
+  elseif(KOKKOS_PREC STREQUAL "mixed")
+    set(KOKKOS_PREC_SETTING "SINGLE_DOUBLE")
+  elseif(KOKKOS_PREC STREQUAL "single")
+    set(KOKKOS_PREC_SETTING "SINGLE_SINGLE")
+  else()
+    message(FATAL_ERROR "KOKKOS_PREC: ${KOKKOS_PREC} is not one of double, mixed, or single.")
+  endif()
+  if(SPARTA_KOKKOS_EXACT AND NOT KOKKOS_PREC STREQUAL "double")
+    message(FATAL_ERROR "SPARTA_KOKKOS_EXACT requires KOKKOS_PREC=double.")
+  endif()
+  set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DSPARTA_KOKKOS_${KOKKOS_PREC_SETTING}
+                                       ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
   # SPARTA_KOKKOS_FIXED_LISTS restores the fixed-size KKCopy arrays for the
   # per-type tally compute lists instead of runtime-sized device buffers.  The
   # buffers lift the instance caps; the arrays keep every compute inside the
@@ -294,7 +320,43 @@ endif()
 # ################### BEGIN COMBINE CXX FLAGS ####################
 set(SPARTA_DEFAULT_CXX_COMPILE_FLAGS ${SPARTA_CXX_COMPILE_FLAGS}
                                      ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
-# ################### BEGIN COMBINE CXX FLAGS ####################
+# ################### END   COMBINE CXX FLAGS ####################
+
+# ################### BEGIN PROCESS INTEGER SIZES ####################
+# SPARTA_SIZES is small, big (default) or bigbig, in either case, as the
+# -DSPARTA_SMALL, -DSPARTA_BIG or -DSPARTA_BIGBIG of a make build (see
+# src/spatype.h), and adds that flag.  A size flag given directly in
+# SPARTA_CXX_COMPILE_FLAGS or SPARTA_DEFAULT_CXX_COMPILE_FLAGS, the older
+# way, is accepted when it agrees
+string(TOUPPER "${SPARTA_SIZES}" SPARTA_SIZES_UPPER)
+string(TOLOWER "${SPARTA_SIZES}" SPARTA_SIZES_LOWER)
+list(FIND SPARTA_SIZES_VALUES "${SPARTA_SIZES_LOWER}" SPARTA_SIZES_INDEX)
+if(SPARTA_SIZES_INDEX LESS 0)
+  string(REPLACE ";" ", " SPARTA_SIZES_LIST "${SPARTA_SIZES_VALUES}")
+  message(FATAL_ERROR "Invalid value '${SPARTA_SIZES}' for option SPARTA_SIZES; "
+                      "possible values are: ${SPARTA_SIZES_LIST}")
+endif()
+set(SPARTA_SIZE_FLAGS ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS})
+list(FILTER SPARTA_SIZE_FLAGS INCLUDE REGEX "^-DSPARTA_(SMALL|BIG|BIGBIG)$")
+list(REMOVE_DUPLICATES SPARTA_SIZE_FLAGS)
+list(LENGTH SPARTA_SIZE_FLAGS SPARTA_NSIZE_FLAGS)
+if(SPARTA_NSIZE_FLAGS GREATER 1)
+  message(FATAL_ERROR "Conflicting integer size flags ${SPARTA_SIZE_FLAGS}: "
+                      "set only SPARTA_SIZES")
+elseif(SPARTA_NSIZE_FLAGS EQUAL 1)
+  # the default SPARTA_SIZES=big yields to an explicit flag
+  if(NOT SPARTA_SIZE_FLAGS STREQUAL "-DSPARTA_${SPARTA_SIZES_UPPER}"
+     AND NOT SPARTA_SIZES_UPPER STREQUAL "BIG")
+    message(FATAL_ERROR "SPARTA_SIZES=${SPARTA_SIZES} conflicts with "
+                        "${SPARTA_SIZE_FLAGS} in the compile flags")
+  endif()
+  string(REPLACE "-DSPARTA_" "" SPARTA_SIZES_USED "${SPARTA_SIZE_FLAGS}")
+  string(TOLOWER "${SPARTA_SIZES_USED}" SPARTA_SIZES_USED)
+else()
+  list(APPEND SPARTA_DEFAULT_CXX_COMPILE_FLAGS -DSPARTA_${SPARTA_SIZES_UPPER})
+  set(SPARTA_SIZES_USED ${SPARTA_SIZES_LOWER})
+endif()
+# ################### END   PROCESS INTEGER SIZES ####################
 
 if(BUILD_MPI)
   set_property(

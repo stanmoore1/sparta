@@ -573,6 +573,17 @@ script and escaping newlines. For example:
 The SPARTA\_DEFAULT\_CXX\_COMPILE\_FLAGS option passes flags to the compiler when
 building object files.  Note that if you change any -D setting in this section,
 you should do a full re-compile, after typing "make clean".
+Its default is -DSPARTA\_GZIP, and setting it replaces that default; to
+add flags and keep the defaults, set SPARTA\_CXX\_COMPILE\_FLAGS instead.
+
+The integer sizes described below are selected with the SPARTA\_SIZES
+option, which is small, big (the default) or bigbig and adds the matching
+-DSPARTA\_SMALL, -DSPARTA\_BIG or -DSPARTA\_BIGBIG flag:
+
+
+.. parsed-literal::
+
+   cmake -DSPARTA_SIZES=bigbig /path/to/sparta/cmake
 
 The SPARTA\_DEFAULT\_CXX\_COMPILE\_FLAGS option is typically used to include options
 that turn on ifdefs within the SPARTA code.  The options that are currently recognized are:
@@ -615,7 +626,8 @@ only use either of these options if the build complains that unordered
 maps are not recognized.
 
 Use at most one of the -DSPARTA\_SMALL, -DSPARTA\_BIG, -DSPARTA\_BIGBIG
-settings.  The default is -DSPARTA\_BIG.  These refer to use of 4-byte
+settings, selected with the SPARTA\_SIZES option described above.  The
+default is -DSPARTA\_BIG.  These refer to use of 4-byte
 (small) vs 8-byte (big) integers within SPARTA, as described in
 src/spatype.h.  The only reason to use the BIGBIG setting is if you
 have a regular grid with more than ~2 billion grid cells or a
@@ -917,6 +929,19 @@ Example: build for AMD MI300X GPUs:
    cd build
    cmake -C /path/to/sparta/cmake/presets/kokkos_hip.cmake       -DKokkos_ARCH_AMD_GFX90A=OFF -DKokkos_ARCH_AMD_GFX942=ON       /path/to/sparta/cmake
    make -j 4
+
+Example: build for NVIDIA GPUs in mixed precision:
+
+
+.. parsed-literal::
+
+   mkdir build
+   cd build
+   cmake -C /path/to/sparta/cmake/presets/kokkos_cuda.cmake       -DKOKKOS_PREC=mixed /path/to/sparta/cmake
+   make -j 4
+
+KOKKOS\_PREC can be double (default), mixed, or single; see `Section 5.3 <Section_accelerate.html#acc_3>`_
+for what each one means.
 
 After building, run SPARTA with the KOKKOS package using the -k, -sf,
 and -pk command-line switches. The -k on g Ng switch specifies Ng GPUs
@@ -1754,8 +1779,9 @@ The report includes a banner (the SPARTA version, the git commit and
 branch it was built from, which are only known for a CMake build of a
 git checkout, the build date, the compiler and C++
 standard, and the target operating system and architecture), the build
-configuration (serial vs. MPI, the KOKKOS accelerator, and PNG, JPEG,
-FFmpeg and gzip support), the list of command-line switches, and the
+configuration (serial vs. MPI, the KOKKOS accelerator and its
+precision, and PNG, JPEG, FFmpeg and gzip support), the list of
+command-line switches, and the
 list of options (fix, compute, collide, etc.) compiled into this
 executable.
 

@@ -21,15 +21,14 @@ using namespace SPARTA_NS;
 
 /* ----------------------------------------------------------------------
    capacity of a flat cell holding count particles
-   extra = react/extra style multiplier, pad = fixed slack
+   extra = react/extra multiplier, with the per-cell headroom of
+     cellcount_react() (cell_plist_kokkos.h), pad = fixed slack
 ------------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
-static int flat_capacity(const int count, const double extra, const int pad)
+static int flat_capacity(const int count, const double extra, const int pad)  // KK_DOUBLE: integer capacity
 {
-  int cap = count;
-  if (extra > 1.0) cap += static_cast<int> ((extra-1.0)*count + 0.999999);
-  return cap + pad;
+  return cellcount_react(count,extra) + pad;
 }
 
 /* ---------------------------------------------------------------------- */

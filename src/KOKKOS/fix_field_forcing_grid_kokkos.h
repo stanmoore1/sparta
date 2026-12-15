@@ -48,11 +48,11 @@ class FixFieldForcingGridKokkos : public FixFieldForcingGrid, public KokkosBase 
   double prd[3],boxlo[3];
 
   t_cell_1d d_cells;
-  DAT::tdual_float_2d_lr_big k_array_grid;
+  DAT::ttransform_kkacc_2d_lr_big k_array_grid;
 
-  DAT::t_float_1d_3 d_kvecs;
-  DAT::t_float_1d_3 d_prefacN_r;
-  DAT::t_float_1d_3 d_prefacN_i;
+  DAT::t_kkacc_1d_3 d_kvecs;
+  DAT::t_kkacc_1d_3 d_prefacN_r;
+  DAT::t_kkacc_1d_3 d_prefacN_i;
 
   void grow_array_grid() override;
   void zero_array_grid() override;

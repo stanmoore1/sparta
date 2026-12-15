@@ -27,6 +27,7 @@
 #include "particle.h"
 #include "error.h"
 #include "particle_kokkos.h"
+#include "kokkos.h"
 #include "sparta_masks.h"
 
 using namespace SPARTA_NS;
@@ -174,8 +175,8 @@ void SurfReactAdsorbKokkos::grid_changed()
 void SurfReactAdsorbKokkos::init_cmodels_kokkos()
 {
   int nr = MAX(nlist_gs,1);
-  d_cmip_coeffs = DAT::t_float_2d("sra:cmip_coeffs",nr,SRA_KK_MAXCMCOEFF);
-  d_cmjp_coeffs = DAT::t_float_2d("sra:cmjp_coeffs",nr,SRA_KK_MAXCMCOEFF);
+  d_cmip_coeffs = DAT::t_kkfloat_2d("sra:cmip_coeffs",nr,SRA_KK_MAXCMCOEFF);
+  d_cmjp_coeffs = DAT::t_kkfloat_2d("sra:cmjp_coeffs",nr,SRA_KK_MAXCMCOEFF);
   d_cmip_flags = DAT::t_int_2d("sra:cmip_flags",nr,SRA_KK_MAXCMFLAG);
   d_cmjp_flags = DAT::t_int_2d("sra:cmjp_flags",nr,SRA_KK_MAXCMFLAG);
 
@@ -188,10 +189,10 @@ void SurfReactAdsorbKokkos::init_cmodels_kokkos()
     OneReaction_GS *r = &rlist_gs[i];
     int nc,nf;
     cmodel_sizes(r->cmodel_ip,nc,nf);
-    for (int k = 0; k < nc; k++) h_cmip_coeffs(i,k) = r->cmodel_ip_coeffs[k];
+    for (int k = 0; k < nc; k++) h_cmip_coeffs(i,k) = static_cast<KK_FLOAT>(r->cmodel_ip_coeffs[k]);
     for (int k = 0; k < nf; k++) h_cmip_flags(i,k) = r->cmodel_ip_flags[k];
     cmodel_sizes(r->cmodel_jp,nc,nf);
-    for (int k = 0; k < nc; k++) h_cmjp_coeffs(i,k) = r->cmodel_jp_coeffs[k];
+    for (int k = 0; k < nc; k++) h_cmjp_coeffs(i,k) = static_cast<KK_FLOAT>(r->cmodel_jp_coeffs[k]);
     for (int k = 0; k < nf; k++) h_cmjp_flags(i,k) = r->cmodel_jp_flags[k];
   }
 
@@ -264,12 +265,12 @@ void SurfReactAdsorbKokkos::init_reactions_gs_kokkos()
   int nr = MAX(nlist_gs,1);
   d_type = DAT::t_int_1d("sra:type",nr);
   d_style = DAT::t_int_1d("sra:style",nr);
-  d_kreact = DAT::t_float_1d("sra:kreact",nr);
+  d_kreact = DAT::t_kkfloat_1d("sra:kreact",nr);
   d_kisliuk_flag = DAT::t_int_1d("sra:kflag",nr);
-  d_kisliuk = DAT::t_float_2d("sra:kisliuk",nr,3);
+  d_kisliuk = DAT::t_kkfloat_2d("sra:kisliuk",nr,3);
   d_energy_flag = DAT::t_int_1d("sra:eflag",nr);
-  d_energy = DAT::t_float_2d("sra:energy",nr,2);
-  d_coeff = DAT::t_float_2d("sra:coeff",nr,SRA_KK_MAXCOEFF);
+  d_energy = DAT::t_kkfloat_2d("sra:energy",nr,2);
+  d_coeff = DAT::t_kkfloat_2d("sra:coeff",nr,SRA_KK_MAXCOEFF);
   d_nreactant = DAT::t_int_1d("sra:nreactant",nr);
   d_nproduct = DAT::t_int_1d("sra:nproduct",nr);
   d_nprod_g = DAT::t_int_1d("sra:nprod_g",nr);
@@ -314,13 +315,13 @@ void SurfReactAdsorbKokkos::init_reactions_gs_kokkos()
     OneReaction_GS *r = &rlist_gs[i];
     h_type(i) = r->type;
     h_style(i) = r->style;
-    h_kreact(i) = r->k_react;
+    h_kreact(i) = static_cast<KK_FLOAT>(r->k_react);
     h_kflag(i) = r->kisliuk_flag;
-    for (int k = 0; k < 3; k++) h_kisliuk(i,k) = r->kisliuk_coeff[k];
+    for (int k = 0; k < 3; k++) h_kisliuk(i,k) = static_cast<KK_FLOAT>(r->kisliuk_coeff[k]);
     h_eflag(i) = r->energy_flag;
-    for (int k = 0; k < 2; k++) h_energy(i,k) = r->energy_coeff[k];
+    for (int k = 0; k < 2; k++) h_energy(i,k) = static_cast<KK_FLOAT>(r->energy_coeff[k]);
     for (int k = 0; k < SRA_KK_MAXCOEFF; k++)
-      h_coeff(i,k) = (k < r->ncoeff) ? r->coeff[k] : 0.0;
+      h_coeff(i,k) = static_cast<KK_FLOAT>((k < r->ncoeff) ? r->coeff[k] : 0.0);
     h_nreactant(i) = r->nreactant;
     h_nproduct(i) = r->nproduct;
     h_nprod_g(i) = r->nprod_g;
@@ -392,8 +393,8 @@ void SurfReactAdsorbKokkos::alloc_state_kokkos(int force)
   state_synced_to_device = 0;
 
   d_total_state = DAT::t_int_1d("sra:total_state",ns);
-  d_area = DAT::t_float_1d("sra:area",ns);
-  d_weight = DAT::t_float_1d("sra:weight",ns);
+  d_area = DAT::t_kkfloat_1d("sra:area",ns);
+  d_weight = DAT::t_kkfloat_1d("sra:weight",ns);
   d_species_state = DAT::t_int_2d("sra:species_state",ns,nspecies_surf);
 
   if (force || k_species_delta.extent(0) != (size_t) ns ||
@@ -461,8 +462,8 @@ void SurfReactAdsorbKokkos::pre_react()
     auto h_sstate = Kokkos::create_mirror_view(d_species_state);
     for (int i = 0; i < nstate_; i++) {
       h_total(i) = total_state[i];
-      h_area(i) = area[i];
-      h_weight(i) = weight[i];
+      h_area(i) = static_cast<KK_FLOAT>(area[i]);
+      h_weight(i) = static_cast<KK_FLOAT>(weight[i]);
       for (int j = 0; j < nspecies_surf; j++)
         h_sstate(i,j) = species_state[i][j];
     }
@@ -525,7 +526,7 @@ void SurfReactAdsorbKokkos::tally_update()
   //   tally_update(); make the host particle list current first so
   //   add_particle() appends to up-to-date data
 
-  if (psflag && sync_step) particle_kk->sync(Host,PARTICLE_MASK);
+  if (psflag && sync_step) particle_kk->sync(Host,PARTICLE_MASK|CUSTOM_MASK);
 
   // device -> host: reaction counts (consumed by the base every step)
 
@@ -557,7 +558,17 @@ void SurfReactAdsorbKokkos::tally_update()
   //   update_state_face()/update_state_surf() re-zero host species_delta
   //   (and update_state_surf clears mark)
 
+  // Particle::add_particle() in the PS chemistry can grow the particle
+  //   arrays.  ParticleKokkos::grow() resizes on the device, which leaves the
+  //   host a fresh uninitialized mirror unless auto_sync refreshes it, and
+  //   add_particle() then appends to that; the modify(Host) below would push
+  //   it over every device particle.  Run the host code under auto_sync, as
+  //   ModifyKokkos does for a non-Kokkos fix, so grow() keeps the host current
+
+  const int prev_auto_sync = sparta->kokkos->auto_sync;
+  if (psflag && sync_step) sparta->kokkos->auto_sync = 1;
   SurfReactAdsorb::tally_update();
+  sparta->kokkos->auto_sync = prev_auto_sync;
 
   // update_state_face()/update_state_surf() above rewrite the per-surf custom
   //   arrays (surf->edvec_local, surf_react_adsorb.cpp:612-613) on the host.
@@ -578,7 +589,9 @@ void SurfReactAdsorbKokkos::tally_update()
 
   // PS chemistry may have appended particles on the host
 
-  if (psflag && sync_step) particle_kk->modify(Host,PARTICLE_MASK);
+  //   and add_particle() zeroed their custom attributes there
+
+  if (psflag && sync_step) particle_kk->modify(Host,PARTICLE_MASK|CUSTOM_MASK);
 
   // mirror re-zeroed host deltas (+ mark) back to device (only on a sync step)
 

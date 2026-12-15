@@ -192,7 +192,7 @@ void ParticleKokkos::compress_migrate(int ndelete, int *dellist)
 
   int i;
 
-  nbytes = sizeof(OnePart);
+  nbytes = sizeof(OnePartKK);
 
   if (ndelete > d_lists.extent(1)) {
     d_lists = DAT::t_int_2d_lr(Kokkos::view_alloc("particle:lists",Kokkos::WithoutInitializing),2,ndelete);
@@ -405,9 +405,12 @@ void ParticleKokkos::sort_kokkos()
       Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType, TagParticleCount<0> >(0,nlocal),*this);
     copymode = 0;
 
+    // react/extra headroom (cellcount_react()), as for the dense layout:
+    //   ignored with react/retry
+
     double extra = 1.0;
     if (react) {
-      extra = MAX(1.0,sparta->kokkos->react_extra);
+      if (!sparta->kokkos->react_retry_flag) extra = MAX(1.0,sparta->kokkos->react_extra);
       grid_kk->d_plist.pad = MAX(grid_kk->d_plist.pad,FLAT_PAD);
     } else grid_kk->d_plist.pad = 0;
 
@@ -437,12 +440,12 @@ void ParticleKokkos::sort_kokkos()
       if (d_particles.extent(0) > d_sorted_id.extent(0))
         MemKK::realloc_kokkos(d_sorted_id,"particle:sorted_id",d_particles.extent(0));
     } else if (reorder_scheme == FIXEDMEMORY && d_pswap1.size() == 0) {
-      nParticlesWksp = MIN(nlocal,(double)update->global_mem_limit/sizeof(Particle::OnePart));
+      nParticlesWksp = MIN(nlocal,(double)update->global_mem_limit/sizeof(OnePartKK));
       d_pswap1 = t_particle_1d(Kokkos::view_alloc("particle:swap1",Kokkos::WithoutInitializing),nParticlesWksp);
       d_pswap2 = t_particle_1d(Kokkos::view_alloc("particle:swap2",Kokkos::WithoutInitializing),nParticlesWksp);
     }
 
-    nbytes = sizeof(OnePart);
+    nbytes = sizeof(OnePartKK);
 
     if (reorder_scheme == COPYPARTICLELIST) {
       copymode = 1;
@@ -488,7 +491,7 @@ void ParticleKokkos::sort_kokkos()
 
         for (int m = 0; m < ncustom_dvec; m++) {
           auto d_src = k_edvec.view_host()[m].k_view.view_device();
-          DAT::t_float_1d d_tmp(Kokkos::view_alloc("reorder:custom_dvec",
+          DAT::t_kkfloat_1d d_tmp(Kokkos::view_alloc("reorder:custom_dvec",
                                                    Kokkos::WithoutInitializing),l_nlocal);
           Kokkos::parallel_for(l_nlocal, KOKKOS_LAMBDA(int i) {
             d_tmp[i] = d_src[l_sorted_id[i]];
@@ -499,7 +502,7 @@ void ParticleKokkos::sort_kokkos()
         for (int m = 0; m < ncustom_darray; m++) {
           auto d_src = k_edarray.view_host()[m].k_view.view_device();
           const int ncol = d_src.extent(1);
-          DAT::t_float_2d_big d_tmp(Kokkos::view_alloc("reorder:custom_darray",
+          DAT::t_kkfloat_2d_big d_tmp(Kokkos::view_alloc("reorder:custom_darray",
                                                    Kokkos::WithoutInitializing),l_nlocal,ncol);
           Kokkos::parallel_for(l_nlocal, KOKKOS_LAMBDA(int i) {
             for (int k = 0; k < ncol; k++) d_tmp(i,k) = d_src(l_sorted_id[i],k);
@@ -592,7 +595,7 @@ KOKKOS_INLINE_FUNCTION
 void ParticleKokkos::operator()(TagFixedMemoryReorder, const int &i) const
 {
   // particle movement for this thread continues until a particle is moved to a vacant location (indicated by icell = -1)
-  OnePart *movePtr;
+  OnePartKK *movePtr;
   int newParticleLoc;
   bool iHaveAnotherParticle = false;
   if (d_pswap1[i].icell != -999)
@@ -689,7 +692,7 @@ KOKKOS_INLINE_FUNCTION
 void ParticleKokkos::operator()(TagParticleReorder_COPYPARTICLELIST2, const int offset) const
 {
   const int iparticle = d_sorted_id[offset];
-  const Particle::OnePart &particle_i = d_particles[iparticle];
+  const OnePartKK &particle_i = d_particles[iparticle];
   d_sorted[offset] = particle_i;
   const int icell = particle_i.icell;
   const int j = d_offsets_part[iparticle];
@@ -714,7 +717,7 @@ void ParticleKokkos::pre_weight()
 
   Kokkos::parallel_for(nlocal, KOKKOS_LAMBDA(int i) {
     auto icell = d_particles[i].icell;
-    d_particles[i].weight = d_cinfo[icell].weight;
+    d_particles[i].weight = static_cast<KK_FLOAT>(d_cinfo[icell].weight);
   });
   this->modify(Device,PARTICLE_MASK);
   d_particles = t_particle_1d();
@@ -789,11 +792,11 @@ void ParticleKokkos::post_weight()
     int nchanged = 0;
     Kokkos::parallel_reduce(nlocal, KOKKOS_LAMBDA(const int i, int &lsum) {
       const auto icell = d_particles[i].icell;
-      const double ratio = d_particles[i].weight / d_cinfo[icell].weight;
-      d_map[i].ratio = ratio;
+      const KK_FLOAT ratio = d_particles[i].weight / static_cast<KK_FLOAT>(d_cinfo[icell].weight);
+      d_map[i].ratio = static_cast<double>(ratio);  // KK_DOUBLE: host map
       d_map[i].id = d_particles[i].id;
       d_map[i].i = i;
-      if (ratio != 1.0) lsum++;
+      if (ratio != static_cast<KK_FLOAT>(1.0)) lsum++;
     },nchanged);
 
     if (!nchanged) {
@@ -851,6 +854,11 @@ void ParticleKokkos::post_weight()
           //   so always leave room for at least the particle added below
           size_t newmax = k_map.extent(0)*1.5;
           if (newmax <= (size_t) nlocal) newmax = nlocal + 1;
+          // claim the host first: the map was last synced, so with equal
+          //   counters DualView::resize() resizes on the device and hands the
+          //   host a fresh mirror, discarding every deletion and clone this
+          //   loop has written into h_map so far
+          k_map.modify_host();
           k_map.resize(newmax);
           // resize reallocates, so the previously bound host view now points
           //   at the freed buffer -- rebind before writing through it
@@ -919,7 +927,7 @@ void ParticleKokkos::post_weight()
 
       for (int m = 0; m < ncustom_dvec; m++) {
         auto d_src = k_edvec.view_host()[m].k_view.view_device();
-        DAT::t_float_1d d_tmp(Kokkos::view_alloc("post_weight:custom_dvec",
+        DAT::t_kkfloat_1d d_tmp(Kokkos::view_alloc("post_weight:custom_dvec",
                                                  Kokkos::WithoutInitializing),nlocal);
         Kokkos::parallel_for(nlocal, KOKKOS_LAMBDA(int i) {
           d_tmp[i] = d_src[d_map[i].i];
@@ -930,7 +938,7 @@ void ParticleKokkos::post_weight()
       for (int m = 0; m < ncustom_darray; m++) {
         auto d_src = k_edarray.view_host()[m].k_view.view_device();
         const int ncol = d_src.extent(1);
-        DAT::t_float_2d_big d_tmp(Kokkos::view_alloc("post_weight:custom_darray",
+        DAT::t_kkfloat_2d_big d_tmp(Kokkos::view_alloc("post_weight:custom_darray",
                                                  Kokkos::WithoutInitializing),nlocal,ncol);
         Kokkos::parallel_for(nlocal, KOKKOS_LAMBDA(int i) {
           for (int k = 0; k < ncol; k++) d_tmp(i,k) = d_src(d_map[i].i,k);
@@ -952,7 +960,7 @@ void ParticleKokkos::update_class_variables() {
   d_species = k_species.view_device();
   this->sync(Device,SPECIES_MASK);
 
-  boltz = update->boltz;
+  boltz = static_cast<KK_FLOAT>(update->boltz);
   collide_rot = 0;
   vibstyle = NONE;
   if (collide) {
@@ -1014,7 +1022,14 @@ void ParticleKokkos::grow_species()
       this->sync(Device,SPECIES_MASK); // force resize on device
       Kokkos::resize(Kokkos::view_alloc(Kokkos::WithoutInitializing),
                      k_species,maxspecies);
-      this->modify(Device,SPECIES_MASK); // needed for auto sync
+      // a DualView keeps only the device copy and recreates the host view,
+      //   which the device copy then refills (auto sync); a TransformView
+      //   keeps the double host copy, which must not be overwritten by its
+      //   KK precision image, so the host copy is the modified side
+      if constexpr (tdual_species_1d::NEED_TRANSFORM)
+        this->modify(Host,SPECIES_MASK);
+      else
+        this->modify(Device,SPECIES_MASK); // needed for auto sync
     }
     species = k_species.view_host().data();
   }
@@ -1027,7 +1042,11 @@ void ParticleKokkos::wrap_kokkos()
   // species
 
   if (species != k_species.view_host().data()) {
-    memoryKK->wrap_kokkos(k_species,species,nspecies,"particle:species");
+    // allocate maxspecies, not nspecies: add_species() grows the array
+    //   only when nspecies would exceed maxspecies
+    k_species = tdual_species_1d(Kokkos::NoInit(std::string("particle:species")),
+                                 maxspecies);
+    for (int i = 0; i < nspecies; i++) k_species.view_host()(i) = species[i];
     k_species.modify_host();
     k_species.sync_device();
     memory->sfree(species);
@@ -1288,18 +1307,18 @@ void ParticleKokkos::post_weight_device()
 
   Kokkos::parallel_for(nold, KOKKOS_LAMBDA(const int i) {
     const int icell = d_particles_l[i].icell;
-    const double ratio = d_particles_l[i].weight / d_cinfo[icell].weight;
+    const KK_FLOAT ratio = d_particles_l[i].weight / static_cast<KK_FLOAT>(d_cinfo[icell].weight);
 
-    if (ratio == 1.0) { d_count[i] = 1; return; }
+    if (ratio == static_cast<KK_FLOAT>(1.0)) { d_count[i] = 1; return; }
 
     rand_type rand_gen = l_pool.get_state();
-    if (ratio < 1.0) {
-      d_count[i] = (rand_gen.drand() > ratio) ? 0 : 1;
+    if (ratio < static_cast<KK_FLOAT>(1.0)) {
+      d_count[i] = (static_cast<KK_FLOAT>(rand_gen.drand()) > ratio) ? 0 : 1;
     } else {
       int nclone = static_cast<int>(ratio);
-      const double fraction = ratio - nclone;
+      const KK_FLOAT fraction = ratio - nclone;
       nclone--;
-      if (rand_gen.drand() < fraction) nclone++;
+      if (static_cast<KK_FLOAT>(rand_gen.drand()) < fraction) nclone++;
       d_count[i] = 1 + nclone;
     }
     l_pool.free_state(rand_gen);
@@ -1373,7 +1392,7 @@ void ParticleKokkos::post_weight_device()
     }
     for (int m = 0; m < ncustom_dvec; m++) {
       auto d_src = k_edvec.view_host()[m].k_view.view_device();
-      DAT::t_float_1d d_tmp("post_weight:cust_dv",nnew);
+      DAT::t_kkfloat_1d d_tmp("post_weight:cust_dv",nnew);
       Kokkos::parallel_for(nold, KOKKOS_LAMBDA(const int i) {
         for (int k = 0; k < d_count[i]; k++) d_tmp[d_offset[i]+k] = d_src[i];
       });
@@ -1382,7 +1401,7 @@ void ParticleKokkos::post_weight_device()
     for (int m = 0; m < ncustom_darray; m++) {
       auto d_src = k_edarray.view_host()[m].k_view.view_device();
       const int ncol = d_src.extent(1);
-      DAT::t_float_2d_big d_tmp("post_weight:cust_da",nnew,ncol);
+      DAT::t_kkfloat_2d_big d_tmp("post_weight:cust_da",nnew,ncol);
       Kokkos::parallel_for(nold, KOKKOS_LAMBDA(const int i) {
         for (int k = 0; k < d_count[i]; k++)
           for (int c = 0; c < ncol; c++) d_tmp(d_offset[i]+k,c) = d_src(i,c);

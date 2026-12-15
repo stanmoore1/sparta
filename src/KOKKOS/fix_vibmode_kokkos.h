@@ -38,10 +38,10 @@ class FixVibmodeKokkos : public FixVibmode {
   void update_custom(int, double, double, double, double *);
 
   KOKKOS_INLINE_FUNCTION
-  void update_custom_kokkos(int, double, double, double, const double *) const;
+  void update_custom_kokkos(int, KK_FLOAT, KK_FLOAT, KK_FLOAT, const double *) const;  // KK_DOUBLE: vstream is host data
 
  private:
-  double boltz;
+  KK_FLOAT boltz;
 
 #ifndef SPARTA_KOKKOS_EXACT
   Kokkos::Random_XorShift64_Pool<DeviceType> rand_pool;
@@ -67,9 +67,9 @@ class FixVibmodeKokkos : public FixVibmode {
 ------------------------------------------------------------------------- */
 
 KOKKOS_INLINE_FUNCTION
-void FixVibmodeKokkos::update_custom_kokkos(int index, double temp_thermal,
-                                            double temp_rot, double temp_vib,
-                                            const double *) const
+void FixVibmodeKokkos::update_custom_kokkos(int index, KK_FLOAT temp_thermal,
+                                            KK_FLOAT temp_rot, KK_FLOAT temp_vib,
+                                            const double *) const  // KK_DOUBLE: vstream is host data
 {
   int isp = d_particles[index].ispecies;
   int nmode = d_species[isp].nvibmode;
@@ -84,21 +84,22 @@ void FixVibmodeKokkos::update_custom_kokkos(int index, double temp_thermal,
 
   if (nmode == 1) {
     d_vibmode(index,0) = static_cast<int>
-      (d_particles[index].evib / boltz /
-       d_species[isp].vibtemp[0] + 0.5);
+      (static_cast<double>(d_particles[index].evib / boltz) /  // KK_DOUBLE: int level
+       static_cast<double>(d_species[isp].vibtemp[0]) + static_cast<double>(0.5));  // KK_DOUBLE: int level
     return;
   }
 
   // loop over modes and populate each
   // accumlate new total evib
 
-  double evib = 0.0;
+  KK_FLOAT evib = 0.0;
 
   rand_type rand_gen = rand_pool.get_state();
 
   for (int imode = 0; imode < nmode; imode++) {
-    const int ivib = static_cast<int> (-log(drand_open(rand_gen)) * temp_vib /
-                                       d_species[isp].vibtemp[imode]);
+    const int ivib = static_cast<int> (-Kokkos::log(drand_open(rand_gen)) *
+                                       static_cast<double>(temp_vib) /  // KK_DOUBLE: int level
+                                       static_cast<double>(d_species[isp].vibtemp[imode]));  // KK_DOUBLE: int level
     d_vibmode(index,imode) = ivib;
     evib += ivib * boltz * d_species[isp].vibtemp[imode];
   }

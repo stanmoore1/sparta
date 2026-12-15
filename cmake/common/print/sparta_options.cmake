@@ -25,6 +25,11 @@ if(PKG_FFT AND FFT_KOKKOS)
   message(STATUS "  ${FFT_KOKKOS}")
 endif()
 
+if(PKG_KOKKOS)
+  message(STATUS "")
+  message(STATUS "Using ${KOKKOS_PREC} precision for KOKKOS package")
+endif()
+
 message(STATUS "")
 
 message(STATUS "Enabled extra options")
@@ -40,6 +45,7 @@ message(
   STATUS "SPARTA_DEFAULT_CXX_COMPILE_FLAGS: ${SPARTA_DEFAULT_CXX_COMPILE_FLAGS}"
 )
 message(STATUS "SPARTA_CXX_COMPILE_FLAGS: ${SPARTA_CXX_COMPILE_FLAGS}")
+message(STATUS "SPARTA_SIZES: ${SPARTA_SIZES_USED}")
 
 # ######### BEGIN CHECK FOR OLD BUILD ARTIFACTS ##########
 message(STATUS "Checking for old sparta build artifacts")
