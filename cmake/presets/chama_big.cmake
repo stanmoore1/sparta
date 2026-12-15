@@ -7,5 +7,5 @@ set(SPARTA_MACHINE
     CACHE STRING
           "Descriptive string to describe \"spa_\" executable configuration"
           FORCE)
-set(SPARTA_SIZES BIGBIG CACHE STRING "" FORCE)
+set(SPARTA_SIZES bigbig CACHE STRING "" FORCE)
 # ################### END   SPARTA OPTIONS ####################

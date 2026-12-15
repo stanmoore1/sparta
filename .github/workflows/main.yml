@@ -500,7 +500,7 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DPKG_FFT=ON \
           -DPKG_PYTHON=ON \
-          -DSPARTA_SIZES=BIGBIG \
+          -DSPARTA_SIZES=bigbig \
           ../cmake
 
     - name: Build

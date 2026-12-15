@@ -216,8 +216,7 @@ within the SPARTA code.  The options that are currently recognized are:
 * -DSPARTA\_FFMPEG
 * -DSPARTA\_MAP
 * -DSPARTA\_UNORDERED\_MAP
-* -DSPARTA\_SMALL
-* -DSPARTA\_BIG
+* -DSPARTA\_SMALLBIG
 * -DSPARTA\_BIGBIG
 * -DSPARTA\_LONGLONG\_TO\_LONG
 
@@ -247,16 +246,20 @@ Clang++).  The default is to use the unordered map class from the
 only use either of these options if the build complains that unordered
 maps are not recognized.
 
-Use at most one of the -DSPARTA\_SMALL, -DSPARTA\_BIG, -DSPARTA\_BIGBIG
-settings.  The default is -DSPARTA\_BIG.  These refer to use of 4-byte
-(small) vs 8-byte (big) integers within SPARTA, as described in
-src/spatype.h.  The only reason to use the BIGBIG setting is if you
-have a regular grid with more than ~2 billion grid cells or a
-hierarchical grid with enough levels that grid cell IDs cannot fit in
-a 32-bit integer.  In either case, SPARTA will generate an error
-message for "Cell ID has too many bits".  See `Section 6.8 <Section_howto.html#howto_8>`_ of the manual for details on how cell
-IDs are formatted.  The only reason to use the SMALL setting is if
-your machine does not support 64-bit integers.
+Use at most one of the -DSPARTA\_SMALLBIG and -DSPARTA\_BIGBIG
+settings.  The default is -DSPARTA\_SMALLBIG.  These refer to use of
+4-byte (small) vs 8-byte (big) integers within SPARTA, as described in
+src/spatype.h: SMALLBIG uses 8-byte integers for particle counts and
+timesteps and 4-byte grid cell and surface IDs, BIGBIG also uses
+8-byte grid cell and surface IDs.  The only reason to use the BIGBIG
+setting is if you have a regular grid with more than ~2 billion grid
+cells or a hierarchical grid with enough levels that grid cell IDs
+cannot fit in a 32-bit integer.  In either case, SPARTA will generate
+an error message for "Cell ID has too many bits".  See `Section 6.8 <Section_howto.html#howto_8>`_ of the manual for details on how cell
+IDs are formatted.  The former -DSPARTA\_SMALL setting, for machines
+without 64-bit integers, is no longer supported, and -DSPARTA\_BIG is
+now called -DSPARTA\_SMALLBIG; using either stops the build with an
+error.
 
 In all cases, the size of problem that can be run on a per-processor
 basis is limited by 4-byte integer storage to about 2 billion
@@ -562,13 +565,13 @@ Its default is -DSPARTA\_GZIP, and setting it replaces that default; to
 add flags and keep the defaults, set SPARTA\_CXX\_COMPILE\_FLAGS instead.
 
 The integer sizes described below are selected with the SPARTA\_SIZES
-option, which is SMALL, BIG (the default) or BIGBIG and adds the matching
--DSPARTA\_SMALL, -DSPARTA\_BIG or -DSPARTA\_BIGBIG flag:
+option, which is smallbig (the default) or bigbig and adds the matching
+-DSPARTA\_SMALLBIG or -DSPARTA\_BIGBIG flag:
 
 
 .. parsed-literal::
 
-   cmake -DSPARTA_SIZES=BIGBIG /path/to/sparta/cmake
+   cmake -DSPARTA_SIZES=bigbig /path/to/sparta/cmake
 
 The SPARTA\_DEFAULT\_CXX\_COMPILE\_FLAGS option is typically used to include options
 that turn on ifdefs within the SPARTA code.  The options that are currently recognized are:
@@ -579,8 +582,7 @@ that turn on ifdefs within the SPARTA code.  The options that are currently reco
 * -DSPARTA\_FFMPEG
 * -DSPARTA\_MAP
 * -DSPARTA\_UNORDERED\_MAP
-* -DSPARTA\_SMALL
-* -DSPARTA\_BIG
+* -DSPARTA\_SMALLBIG
 * -DSPARTA\_BIGBIG
 * -DSPARTA\_LONGLONG\_TO\_LONG
 
@@ -610,16 +612,20 @@ Clang++).  The default is to use the unordered map class from the
 only use either of these options if the build complains that unordered
 maps are not recognized.
 
-Use at most one of the -DSPARTA\_SMALL, -DSPARTA\_BIG, -DSPARTA\_BIGBIG
-settings.  The default is -DSPARTA\_BIG.  These refer to use of 4-byte
-(small) vs 8-byte (big) integers within SPARTA, as described in
-src/spatype.h.  The only reason to use the BIGBIG setting is if you
-have a regular grid with more than ~2 billion grid cells or a
-hierarchical grid with enough levels that grid cell IDs cannot fit in
-a 32-bit integer.  In either case, SPARTA will generate an error
-message for "Cell ID has too many bits".  See `Section 6.8 <Section_howto.html#howto_8>`_ of the manual for details on how cell
-IDs are formatted.  The only reason to use the SMALL setting is if
-your machine does not support 64-bit integers.
+Use at most one of the -DSPARTA\_SMALLBIG and -DSPARTA\_BIGBIG
+settings.  The default is -DSPARTA\_SMALLBIG.  These refer to use of
+4-byte (small) vs 8-byte (big) integers within SPARTA, as described in
+src/spatype.h: SMALLBIG uses 8-byte integers for particle counts and
+timesteps and 4-byte grid cell and surface IDs, BIGBIG also uses
+8-byte grid cell and surface IDs.  The only reason to use the BIGBIG
+setting is if you have a regular grid with more than ~2 billion grid
+cells or a hierarchical grid with enough levels that grid cell IDs
+cannot fit in a 32-bit integer.  In either case, SPARTA will generate
+an error message for "Cell ID has too many bits".  See `Section 6.8 <Section_howto.html#howto_8>`_ of the manual for details on how cell
+IDs are formatted.  The former -DSPARTA\_SMALL setting, for machines
+without 64-bit integers, is no longer supported, and -DSPARTA\_BIG is
+now called -DSPARTA\_SMALLBIG; using either stops the build with an
+error.
 
 In all cases, the size of problem that can be run on a per-processor
 basis is limited by 4-byte integer storage to about 2 billion

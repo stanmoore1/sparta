@@ -82,7 +82,7 @@ Self-explanatory.
 E: Too many timesteps
 
 The cumulative timesteps must fit in a SPARTA big integer, as as
-specified by the -DSPARTA_SMALL, -DSPARTA_BIG, or -DSPARTA_BIGBIG
+specified by the -DSPARTA_SMALLBIG or -DSPARTA_BIGBIG
 options in the low-level Makefile used to build SPARTA.  See Section
 2.2 of the manual for details.
 

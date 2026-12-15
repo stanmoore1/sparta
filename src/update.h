@@ -283,7 +283,7 @@ Reset_timestep cannot be used to set a negative timestep.
 E: Too big a timestep
 
 Reset_timestep timestep value must fit in a SPARTA big integer, as
-specified by the -DSPARTA_SMALL, -DSPARTA_BIG, or -DSPARTA_BIGBIG
+specified by the -DSPARTA_SMALLBIG or -DSPARTA_BIGBIG
 options in the low-level Makefile used to build SPARTA.  See
 Section 2.2 of the manual for details.
 

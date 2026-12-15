@@ -63,8 +63,20 @@ enum ExecutionSpace{Host,Device};
 
 // default settings: 32-bit smallint, 64-bit bigint, 32-bit cellint
 
-#if !defined(SPARTA_SMALL) && !defined(SPARTA_BIG) && !defined(SPARTA_BIGBIG)
-#define SPARTA_BIG
+#if !defined(SPARTA_BIGBIG) && !defined(SPARTA_SMALLBIG)
+#define SPARTA_SMALLBIG
+#endif
+
+// we no longer support SPARTA_SMALL, and SPARTA_BIG is now SPARTA_SMALLBIG
+
+#if defined(SPARTA_SMALL)
+#error SPARTA no longer supports -DSPARTA_SMALL
+#endif
+#if defined(SPARTA_BIG)
+#error -DSPARTA_BIG is now -DSPARTA_SMALLBIG, the default
+#endif
+#if defined(SPARTA_SMALLBIG) && defined(SPARTA_BIGBIG)
+#error Use only one of -DSPARTA_SMALLBIG and -DSPARTA_BIGBIG
 #endif
 
 // allow user override of LONGLONG to LONG, necessary for some machines/MPI
@@ -80,7 +92,7 @@ enum ExecutionSpace{Host,Device};
 // default, sufficient for problems with up to 2B grid cells
 // 32-bit smallint, 64-bit bigint, 32-bit cellint
 
-#ifdef SPARTA_BIG
+#ifdef SPARTA_SMALLBIG
 
 typedef int smallint;
 typedef uint32_t cellint;
@@ -120,29 +132,6 @@ typedef int64_t bigint;
 #define ATOCELLINT ATOLL
 #define ATOSURFINT ATOLL
 #define ATOBIGINT ATOLL
-
-#endif
-
-// for machines that do not support 64-bit ints
-// 32-bit smallint and bigint and cellint
-
-#ifdef SPARTA_SMALL
-
-typedef int smallint;
-typedef uint32_t cellint;
-typedef int surfint;
-typedef int bigint;
-
-#define MAXSMALLINT INT_MAX
-#define MAXBIGINT INT_MAX
-#define MPI_SPARTA_BIGINT MPI_INT
-#define CELLINT_FORMAT "%u"
-#define SURFINT_FORMAT "%d"
-#define BIGINT_FORMAT "%d"
-#define BIGUINT_FORMAT "%u"
-#define ATOCELLINT atoi
-#define ATOSURFINT atoi
-#define ATOBIGINT atoi
 
 #endif
 
