@@ -1,0 +1,20 @@
+Micro benchmark for the cost of splitting the Kokkos move into several
+kernels (package kokkos move/split).
+
+launch_latency measures, on the default Kokkos device, what one more kernel
+launch costs per timestep, and how many particles a per-particle saving
+needs before it pays for that launch:
+
+  queued   = one more parallel_for queued behind another, no host wait
+  fenced   = one more parallel_for followed by a fence
+  count    = fenced, plus reading a device counter back to the host
+  empty    = the fixed-thread kernel of the two-pass move over an empty list
+
+Build against an installed Kokkos, e.g. the one a SPARTA cmake build made:
+
+  cmake -DKokkos_ROOT=/path/to/kokkos/install -B build . && cmake --build build
+  ./build/launch_latency
+
+The extra cost is a difference of two timings, so on a busy machine the rows
+for large particle counts are noise.  The launch cost itself does not depend
+on the particle count: read it from the rows where it is stable.

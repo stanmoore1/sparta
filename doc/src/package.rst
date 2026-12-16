@@ -17,7 +17,7 @@ package command
   
        kokkos args = keyword value ...
          zero or more keyword/value pairs may be appended
-         keywords = comm or react/extra or react/retry or gpu/aware or plist
+         keywords = comm or react/extra or react/retry or gpu/aware or plist or move/split
            comm value = threaded or serial
              threaded = perform pack/unpack using KOKKOS (e.g. on GPU or using OpenMP) (default for GPUs)
              serial = perform communication pack/unpack in non-KOKKOS mode (default for CPUs)
@@ -33,6 +33,13 @@ package command
              dense = store per-cell particle lists in a 2d array (default)
              flat = store per-cell particle lists back to back in a 1d array
              sliced = store per-cell particle lists in a 1d array, interleaved in blocks of 32 cells
+           move/split value = auto or no or inside or hit or cell or inside/hit
+             auto = inside on GPUs while it pays off, no on CPUs (default)
+             no = move all particles with one kernel
+             inside = first move the particles that stay inside a grid cell with no surfaces
+             hit = first move the particles that do not hit a surface
+             cell = first move the particles that do not reach a grid cell with surfaces
+             inside/hit = inside, then hit for the remaining particles
 
 
 
@@ -127,6 +134,28 @@ copying the data to the host CPU. However GPU-aware MPI is not supported on
 all systems, which can lead to segmentation faults and would require 
 using a value of *off*\ .
 
+The *move/split* keyword chooses whether particles are moved by one
+kernel or by a sequence of kernels. With *no*\ , one kernel contains the
+whole move: crossing grid cells, colliding with surfaces and the global
+boundary, surface reactions and tallies. The other values first run a
+smaller kernel that completes the move of most particles and makes a
+list of the rest, which the full kernel then finishes. With *inside*\ ,
+the first kernel moves a particle in a straight line and completes it if
+it ends in the grid cell it started in and that cell has no surfaces.
+With *hit*\ , the first kernel is the full move without the surface
+collision models, reactions and tallies, and completes every particle
+that does not collide with a surface element or with a face of the
+simulation box that is treated as a surface. With *cell*\ , it also has
+no surface intersection tests, and lists every particle that reaches a
+grid cell with surfaces. With *inside/hit*\ , the particles listed by
+the *inside* kernel are moved by the *hit* kernel. The values *hit*\ ,
+*cell* and *inside/hit* only change the move if the simulation has
+surfaces. The setting changes performance, not the particle
+trajectories, but the order in which particles are deleted or sent to
+other processors can change, and with it the random numbers a particle
+is assigned later. The *hit*\ , *cell* and *inside/hit* values are
+experimental.
+
 The *plist* keyword chooses how the list of particles in each grid
 cell is stored. With *dense*\ , the lists are rows of a 2d array, each
 as long as the fullest cell plus padding, so memory scales as the
@@ -173,7 +202,7 @@ with the KOKKOS package.  See the `Making SPARTA <Section_start.html#start_3>`_ 
 **Default:**
 
 For the KOKKOS package, the option defaults are react/extra = 1.1,
-react/retry = no, gpu/aware = yes, and :math:`plist` = dense.
+react/retry = no, gpu/aware = yes, :math:`plist` = dense, and move/split = auto.
 For CPUs: comm = serial, and for GPUs: comm = threaded.  These settings are made automatically by the
 required "-k on" `command-line switch <Section_start.html#start_7>`_. You
 can change them by using the package kokkos command in your input script

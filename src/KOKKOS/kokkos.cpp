@@ -220,6 +220,7 @@ KokkosSPARTA::KokkosSPARTA(SPARTA *sparta, int narg, char **arg) : Pointers(spar
 
   react_retry_flag = 0;
   react_extra = 1.1;
+  move_split = 0;
   plist_flat = 0;
   plist_cshift = 0;
 }
@@ -283,6 +284,19 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
 
       if (!(react_extra >= 0.0) || react_extra > 1.0e6)
         error->all(FLERR,"Illegal package kokkos command");
+      iarg += 2;
+    } else if (strcmp(arg[iarg],"move/split") == 0) {
+
+      // values are the SPLIT_* enum of update_kokkos.h
+
+      if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");
+      if (strcmp(arg[iarg+1],"auto") == 0) move_split = 0;
+      else if (strcmp(arg[iarg+1],"no") == 0) move_split = 1;
+      else if (strcmp(arg[iarg+1],"inside") == 0) move_split = 2;
+      else if (strcmp(arg[iarg+1],"hit") == 0) move_split = 3;
+      else if (strcmp(arg[iarg+1],"cell") == 0) move_split = 4;
+      else if (strcmp(arg[iarg+1],"inside/hit") == 0) move_split = 5;
+      else error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else if (strcmp(arg[iarg],"plist") == 0) {
       if (iarg+2 > narg) error->all(FLERR,"Illegal package kokkos command");

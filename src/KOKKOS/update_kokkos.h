@@ -94,6 +94,27 @@ struct TagUpdateMoveIndirect{};
 template<int DIM>
 struct TagUpdateMoveFirstPass{};
 
+// the SURF template argument of the move kernel selects what is compiled
+//   into it.  the lean variants are first kernels of a split move (package
+//   kokkos move/split), which defer a particle to the full kernel:
+//   SURF_FULL       = everything, defers nothing
+//   SURF_DEFER_HIT  = defers at a surf hit: no collide, react or tally code
+//   SURF_DEFER_CELL = defers in any cell with surfs: also no line/tri
+//                     intersection code
+
+enum{SURF_NONE,SURF_FULL,SURF_DEFER_HIT,SURF_DEFER_CELL};
+enum{SPLIT_AUTO,SPLIT_NO,SPLIT_INSIDE,SPLIT_HIT,SPLIT_CELL,SPLIT_INSIDE_HIT};  // move/split
+
+template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
+struct TagUpdateMoveDeferred{};
+
+// state of a deferred particle that Particle::OnePart does not hold
+
+struct DeferState {
+  double xnew[3];
+  int pflag,exclude;
+};
+
 class UpdateKokkos : public Update {
  public:
   typedef UPDATE_REDUCE value_type;
@@ -125,7 +146,14 @@ class UpdateKokkos : public Update {
 
   template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
-  void moveOne(const int&, UPDATE_REDUCE&) const;
+  void operator()(TagUpdateMoveDeferred<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>,
+                  const int&, UPDATE_REDUCE&) const;
+
+  // move one particle.  islot >= 0 resumes the deferred move in that slot
+
+  template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
+  KOKKOS_INLINE_FUNCTION
+  void moveOne(const int&, UPDATE_REDUCE&, const int islot = -1) const;
 
   template<int DIM>
   KOKKOS_INLINE_FUNCTION
@@ -138,6 +166,32 @@ class UpdateKokkos : public Update {
   int use_two_pass_move;
   bigint two_pass_move_recheck;
   int indirect_stride;              // threads in the second-pass kernel
+
+  // split move: the deferred particles and their saved state
+
+  Kokkos::View<int> d_ndefer;
+  Kokkos::View<int*> d_defer_list;
+  Kokkos::View<DeferState*> d_defer_state;
+
+  // defer the rest of particle i's move to the full kernel
+  // the arguments must be the state its advection loop iteration began with
+
+  KOKKOS_INLINE_FUNCTION
+  void defer_move(const int i, const int icell, const double dtremain,
+                  const double *xnew, const int pflag, const int exclude) const
+  {
+    d_particles[i].icell = icell;
+    d_particles[i].dtremain = dtremain;
+
+    const int islot = Kokkos::atomic_fetch_add(&d_ndefer(),1);
+    d_defer_list[islot] = i;
+    DeferState &state = d_defer_state[islot];
+    state.xnew[0] = xnew[0];
+    state.xnew[1] = xnew[1];
+    state.xnew[2] = xnew[2];
+    state.pflag = pflag;
+    state.exclude = exclude;
+  }
 
   double dt;
   int field_active[3];
@@ -371,6 +425,8 @@ class UpdateKokkos : public Update {
 
   Kokkos::View<UPDATE_REDUCE,DeviceType> d_move_reduce;
   Kokkos::View<UPDATE_REDUCE,SPAHostType> h_move_reduce;
+  Kokkos::View<UPDATE_REDUCE,DeviceType> d_lean_reduce;   // lean kernel of a split move
+  Kokkos::View<UPDATE_REDUCE,SPAHostType> h_lean_reduce;
 
   DAT::t_bigint_scalar d_ntouch_one;
   HAT::t_bigint_scalar h_ntouch_one;
@@ -455,6 +511,10 @@ class UpdateKokkos : public Update {
   typedef void (UpdateKokkos::*FnPtr)();
   FnPtr moveptr;             // ptr to move method
   template <int, int, int, int> void move();
+
+  template <template<int,int,int,int,int> class TAG, int DIM, int SURF, int REACT, int OPT>
+  void launch_move(const DeviceType &, int, int,
+                   const Kokkos::View<UPDATE_REDUCE,DeviceType> &);
 
   //typedef void (UpdateKokkos::*FnPtr2)(int, int, double, double *, double *) const;
   //FnPtr2 moveperturb;        // ptr to moveperturb method

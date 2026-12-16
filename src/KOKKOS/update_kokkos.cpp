@@ -589,6 +589,27 @@ void UpdateKokkos::run(int nsteps)
 }
 
 /* ----------------------------------------------------------------------
+   launch one kernel of a split move over start to stop-1, counting in result
+   TAG = TagUpdateMove, TagUpdateMoveIndirect or TagUpdateMoveDeferred
+   threaded backends count in the reduction, as the single-kernel move does
+------------------------------------------------------------------------- */
+
+template <template<int,int,int,int,int> class TAG, int DIM, int SURF, int REACT, int OPT>
+void UpdateKokkos::launch_move(const DeviceType &move_space, int start, int stop,
+                               const Kokkos::View<UPDATE_REDUCE,DeviceType> &result)
+{
+#if !defined SPARTA_KOKKOS_GPU
+  if (!sparta->kokkos->need_atomics) {
+    Kokkos::parallel_reduce(Kokkos::RangePolicy<DeviceType,
+      TAG<DIM,SURF,REACT,OPT,0> >(move_space,start,stop),*this,result);
+    return;
+  }
+#endif
+  Kokkos::parallel_reduce(Kokkos::RangePolicy<DeviceType,
+    TAG<DIM,SURF,REACT,OPT,-1> >(move_space,start,stop),*this,result);
+}
+
+/* ----------------------------------------------------------------------
    advect particles thru grid
    DIM = 2/3 for 2d/3d, 1 for 2d axisymmetric
    SURF = 0/1 for no surfs or surfs
@@ -821,6 +842,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
       h_nlocal() = particle->nlocal;
       if (continue_loop_flag) h_nmigrate() = nmigrate;
       int two_pass_count = 0;   // particles given to the first pass
+      int lean_count = 0;       // 1 if a lean kernel counted in d_lean_reduce
 
       Kokkos::deep_copy(move_space,d_scalars,h_scalars);
       Kokkos::deep_copy(move_space,d_scalars_big,h_scalars_big);
@@ -841,61 +863,109 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
                         -1 = use parallel_reduce
     */
 
+      // the move can be split into a first kernel that completes the cheap
+      //   particles and lists the rest, and the full kernel for the listed
+      //   ones.  move_split selects the first kernel:
+      //   SPLIT_INSIDE = straight-line pass, completes particles that stay
+      //                  inside a cell with no surfs
+      //   SPLIT_HIT    = lean move kernel, completes all but the particles
+      //                  that hit a surf.  SPLIT_CELL defers all particles
+      //                  that reach a cell with surfs
+      //   SPLIT_INSIDE_HIT = both: straight-line pass, lean kernel for what
+      //                  it lists, full kernel for what that defers
+      // no kernel waits for the host to size it: each runs a fixed number of
+      //   threads that loop over the device-side count of the list before it.
+      //   The counts come back with the other move results, after the fence
+      // the lean kernel and the full kernel each count in a reduction of
+      //   their own, summed on the host
+
+      // the straight-line pass cannot be used for axisymmetry (DIM == 1),
+      //   whose radial coordinate needs axi_remap(), or with a field
+
+      const int move_split = sparta->kokkos->move_split;
+      const int concurrency = move_space.concurrency();
+      const int particle_count = pstop - pstart;
+      const int can_inside =
+        DIM != 1 && fstyle == NOFIELD && niterate == 1 && !continue_loop_flag;
+
+      int split = SPLIT_NO;
+      if (move_split == SPLIT_AUTO) {
+
+        // default: the straight-line pass on GPUs, while it pays off
+
+#if defined SPARTA_KOKKOS_GPU && !SPARTA_KOKKOS_REDUCE_ARCH
+        if (can_inside &&
+            (use_two_pass_move || update->ntimestep >= two_pass_move_recheck)) {
+          if (particle_count >= concurrency) split = SPLIT_INSIDE;
+          else {
+            use_two_pass_move = 0;
+            two_pass_move_recheck = update->ntimestep + MOVE_TWO_PASS_RECHECK;
+          }
+        }
+#endif
+      } else if (move_split == SPLIT_INSIDE) {
+        if (can_inside) split = SPLIT_INSIDE;
+      } else if (move_split == SPLIT_INSIDE_HIT) {
+        if (SURF) split = can_inside ? SPLIT_INSIDE_HIT : SPLIT_HIT;
+        else if (can_inside) split = SPLIT_INSIDE;
+      } else if (SURF) split = move_split;
+
+      if (split != SPLIT_NO) {
+        indirect_stride = concurrency;
+
+        // lists are allocated here, since only a split move uses them
+        // grow with headroom; realloc frees the old list first and skips the
+        //   zero fill, as every entry is written before it is read
+
+        if (split == SPLIT_INSIDE || split == SPLIT_INSIDE_HIT) {
+          if ((int) not_updated.extent(0) < particle_count)
+            MemKK::realloc_kokkos(not_updated,"update:not_updated",
+                                  (size_t) (particle_count*1.05));
+          if (!not_updated_cnt.data()) {
+            not_updated_cnt = decltype(not_updated_cnt)("update:not_updated_cnt");
+            h_not_updated_cnt =
+              decltype(h_not_updated_cnt)("update:not_updated_cnt_mirror");
+          }
+          Kokkos::deep_copy(move_space,not_updated_cnt,0);
+          Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType,
+            TagUpdateMoveFirstPass<DIM> >(move_space,pstart,pstop),*this);
+          Kokkos::deep_copy(move_space,h_not_updated_cnt,not_updated_cnt);
+          two_pass_count = particle_count;
+        }
+
+        if (split == SPLIT_INSIDE) {
+          launch_move<TagUpdateMoveIndirect,DIM,SURF,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
+        } else if constexpr (SURF) {
+          if ((int) d_defer_list.extent(0) < particle_count) {
+            MemKK::realloc_kokkos(d_defer_list,"update:defer_list",
+                                  (size_t) (particle_count*1.05));
+            MemKK::realloc_kokkos(d_defer_state,"update:defer_state",
+                                  (size_t) (particle_count*1.05));
+          }
+          if (!d_ndefer.data()) {
+            d_ndefer = decltype(d_ndefer)("update:ndefer");
+            d_lean_reduce = decltype(d_lean_reduce)("update:lean_reduce");
+            h_lean_reduce = decltype(h_lean_reduce)("update:lean_reduce_mirror");
+          }
+          Kokkos::deep_copy(move_space,d_ndefer,0);
+
+          if (split == SPLIT_INSIDE_HIT)
+            launch_move<TagUpdateMoveIndirect,DIM,SURF_DEFER_HIT,REACT,OPT>(move_space,0,concurrency,d_lean_reduce);
+          else if (split == SPLIT_HIT)
+            launch_move<TagUpdateMove,DIM,SURF_DEFER_HIT,REACT,OPT>(move_space,pstart,pstop,d_lean_reduce);
+          else
+            launch_move<TagUpdateMove,DIM,SURF_DEFER_CELL,REACT,OPT>(move_space,pstart,pstop,d_lean_reduce);
+          Kokkos::deep_copy(move_space,h_lean_reduce,d_lean_reduce);
+          lean_count = 1;
+
+          launch_move<TagUpdateMoveDeferred,DIM,SURF_FULL,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
+        }
+      } else {
+
 #if defined SPARTA_KOKKOS_GPU
-  #if SPARTA_KOKKOS_REDUCE_ARCH
       Kokkos::parallel_reduce(Kokkos::RangePolicy<DeviceType,
         TagUpdateMove<DIM,SURF,REACT,OPT,-1> >(move_space,pstart,pstop),
         *this,d_move_reduce);
-  #else
-    const int concurrency = move_space.concurrency();
-    const int particle_count = pstop - pstart;
-    // the first pass is a straight-line move, so it cannot be used for
-    //   axisymmetry (DIM == 1), whose radial coordinate needs axi_remap()
-
-    const int can_recheck_two_pass =
-      DIM != 1 && fstyle == NOFIELD && niterate == 1 && !continue_loop_flag &&
-      (use_two_pass_move || update->ntimestep >= two_pass_move_recheck);
-    if (can_recheck_two_pass && particle_count >= concurrency) {
-      // on the first iteration, split the move on GPU: a straight-line pass
-      //   completes particles that stay in a cell with no surfs, and lists the
-      //   rest in not_updated for the full move
-      // the second kernel loops over the device-side count with a fixed
-      //   number of threads, so the host does not wait for the first pass to
-      //   size it.  The count comes back with the other move results, after
-      //   the fence below, and the heuristic and ntouch are applied there
-
-      // allocated here, not up front, since only this path uses them
-      // grow with headroom; realloc frees the old list first and skips the
-      //   zero fill, as the first pass writes every entry it later reads
-
-      if ((int) not_updated.extent(0) < particle_count)
-        MemKK::realloc_kokkos(not_updated,"update:not_updated",
-                              (size_t) (particle_count*1.05));
-      if (!not_updated_cnt.data()) {
-        not_updated_cnt = decltype(not_updated_cnt)("update:not_updated_cnt");
-        h_not_updated_cnt =
-          decltype(h_not_updated_cnt)("update:not_updated_cnt_mirror");
-      }
-
-      Kokkos::deep_copy(move_space,not_updated_cnt,0);
-      Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType,
-        TagUpdateMoveFirstPass<DIM> >(move_space,pstart,pstop),*this);
-      indirect_stride = concurrency;
-      Kokkos::parallel_reduce(Kokkos::RangePolicy<DeviceType,
-        TagUpdateMoveIndirect<DIM,SURF,REACT,OPT,-1> >(move_space,0,concurrency),
-        *this,d_move_reduce);
-      Kokkos::deep_copy(move_space,h_not_updated_cnt,not_updated_cnt);
-      two_pass_count = particle_count;
-    } else {
-      if (can_recheck_two_pass) {
-        use_two_pass_move = 0;
-        two_pass_move_recheck = update->ntimestep + MOVE_TWO_PASS_RECHECK;
-      }
-      Kokkos::parallel_reduce(Kokkos::RangePolicy<DeviceType,
-        TagUpdateMove<DIM,SURF,REACT,OPT,-1> >(move_space,pstart,pstop),
-        *this,d_move_reduce);
-    }
-  #endif
 #elif defined KOKKOS_ENABLE_SERIAL
       if constexpr(std::is_same<DeviceType,Kokkos::Serial>::value)
         Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType,
@@ -918,6 +988,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
           TagUpdateMove<DIM,SURF,REACT,OPT,-1> >(move_space,pstart,pstop),
           *this,d_move_reduce);
 #endif
+      }
 
       copymode = 0;
 
@@ -931,6 +1002,8 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
       //   standard path, so count the ones the first pass completed as well
       // keep the first pass while it completes at least MOVE_TWO_PASS_KEEP of
       //   the particles, else retry it after MOVE_TWO_PASS_RECHECK steps
+
+      if (lean_count) reduce += h_lean_reduce();
 
       if (two_pass_count > 0) {
         const int ncompleted = two_pass_count - h_not_updated_cnt();
@@ -1357,6 +1430,19 @@ void UpdateKokkos::operator()(TagUpdateMoveIndirect<DIM,SURF,REACT,OPT,ATOMIC_RE
 
 /*-----------------------------------------------------------------------------*/
 
+// finish the deferred moves, same fixed-thread scheme as the indirect kernel
+
+template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
+KOKKOS_INLINE_FUNCTION
+void UpdateKokkos::operator()(TagUpdateMoveDeferred<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>,
+     const int &i, UPDATE_REDUCE &reduce) const {
+  const int n = d_ndefer();
+  for (int j = i; j < n; j += indirect_stride)
+    moveOne<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>(d_defer_list(j),reduce,j);
+}
+
+/*-----------------------------------------------------------------------------*/
+
 template<int DIM>
 KOKKOS_INLINE_FUNCTION
 void UpdateKokkos::operator()(TagUpdateMoveFirstPass<DIM>, const int i) const {
@@ -1404,7 +1490,7 @@ void UpdateKokkos::operator()(TagUpdateMoveFirstPass<DIM>, const int i) const {
 
 template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
 KOKKOS_INLINE_FUNCTION
-void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
+void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot) const {
   if (d_error_flag() || d_retry()) return;
 
   // int m;
@@ -1466,7 +1552,18 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
   // let pflag = PEXIT persist to check during axisymmetric cell crossing
 
   if (DIM < 3) xnew[2] = 0.0;
-  if (pflag == PKEEP) {
+  if (islot >= 0) {
+
+    // resume a deferred move exactly where the lean kernel left it
+
+    const DeferState &state = d_defer_state[islot];
+    dtremain = particle_i.dtremain;
+    xnew[0] = state.xnew[0];
+    xnew[1] = state.xnew[1];
+    xnew[2] = state.xnew[2];
+    pflag = state.pflag;
+    exclude = state.exclude;
+  } else if (pflag == PKEEP) {
     dtremain = dt;
     xnew[0] = x[0] + dtremain*v[0];
     xnew[1] = x[1] + dtremain*v[1];
@@ -1668,12 +1765,17 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
   cellint* neigh = d_cells[icell].neigh;
   int nmask = d_cells[icell].nmask;
   stuck_iterate = 0;
-  if (ATOMIC_REDUCTION == 1)
-    Kokkos::atomic_inc(&d_ntouch_one());
-  else if (ATOMIC_REDUCTION == 0)
-    d_ntouch_one()++;
-  else
-    reduce.ntouch_one++;
+
+  // the lean kernel already counted a resumed particle in this cell
+
+  if (islot < 0) {
+    if (ATOMIC_REDUCTION == 1)
+      Kokkos::atomic_inc(&d_ntouch_one());
+    else if (ATOMIC_REDUCTION == 0)
+      d_ntouch_one()++;
+    else
+      reduce.ntouch_one++;
+  }
 
   // advect one particle from cell to cell and thru surf collides til done
 
@@ -1846,6 +1948,23 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
     // START of code specific to surfaces
 
     if (SURF) {
+
+      // lean kernel of the split move: defer the particle to the full kernel
+      //   if it will reach a box face that is treated as a surface,
+      //   or (SURF_DEFER_CELL) if this cell has surfs to check
+      // nothing has changed yet in this loop iteration, so the full kernel
+      //   repeats the iteration and gets the same result
+
+      if (SURF >= SURF_DEFER_HIT) {
+        if ((outface != INTERIOR &&
+             grid_kk_copy.obj.neigh_decode(nmask,outface) == NBOUND &&
+             domain_kk_copy.obj.bflag[outface] == SURFACE) ||
+            (SURF == SURF_DEFER_CELL &&
+             d_cells[icell].nsurf > 0 && pflag != PEXIT)) {
+          defer_move(i,icell,dtremain,xnew,pflag,exclude);
+          return;
+        }
+      }
 
       // skip surf checks if particle flagged as EXITing this cell
       // then unset pflag so not checked again for this particle
@@ -2038,6 +2157,25 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce) const {
         } // END of for loop over surfs
 
         // tri/line = surf that particle hit first
+
+        // lean kernel of the split move: the full kernel does the collision
+        // first undo what this iteration changed: xnew and the nscheck count
+
+        if (cflag && SURF == SURF_DEFER_HIT) {
+          if (outface != INTERIOR) {
+            xnew[0] = xhold[0];
+            xnew[1] = xhold[1];
+            if (DIM != 2) xnew[2] = xhold[2];
+          }
+          if (ATOMIC_REDUCTION == 1)
+            Kokkos::atomic_add(&d_nscheck_one(),(bigint) -nsurf);
+          else if (ATOMIC_REDUCTION == 0)
+            d_nscheck_one() -= nsurf;
+          else
+            reduce.nscheck_one -= nsurf;
+          defer_move(i,icell,dtremain,xnew,pflag,exclude);
+          return;
+        }
 
         if (cflag) {
           if (DIM == 3) tri = &d_tris[minsurf];
