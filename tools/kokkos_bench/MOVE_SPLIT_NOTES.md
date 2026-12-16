@@ -40,7 +40,7 @@ All in `src/KOKKOS/update_kokkos.{h,cpp}`.
   short blocks in `moveOne` for this; search for `lean kernel`.
 - **Deferral is exact.** `defer_move()` saves a particle at the start of an
   advection loop iteration: `icell` and `dtremain` in the particle, `xnew`,
-  `pflag` and `exclude` in `d_defer_state`. The full kernel resumes with
+  `pflag`, `exclude` and the stuck count in `d_defer_state`. The full kernel resumes with
   `islot >= 0` and repeats that iteration. `xnew` is saved, not recomputed,
   so this is also correct with a field.
 - **No host waits.** As in PR 683, a kernel that follows a list runs
@@ -114,7 +114,7 @@ cell, because every listed particle does an atomic append.
 
 ## Known gaps
 
-- **Memory.** Lists are sized to the particle count: 36 B per particle for
+- **Memory.** Lists are sized to the particle count: 44 B per particle for
   the deferred list, plus 32 B for the two event lists in `event` mode.
   They could be sized from the measured fraction, with the single kernel as
   the fallback on overflow.
@@ -126,8 +126,6 @@ cell, because every listed particle does an atomic append.
   may then be faster; `launch_latency` gives the cost of the fence.
 - **`event` collide kernels scan the whole event list**, once per surf
   collide model.
-- **`event`: the stuck counter restarts** for a particle deferred by the
-  last pass.
 - **Compile time.** Each lean build is another instantiation of `moveOne`
   per DIM and REACT; `event` adds a collide kernel per style.
 - **GPUs with `SPARTA_KOKKOS_REDUCE_ARCH`** only split when asked to.

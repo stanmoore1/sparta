@@ -154,9 +154,9 @@ first kernel stops a particle where it hits a surface element. A
 separate kernel for each :doc:`surf_collide <surf_collide>` model then
 performs those collisions, and the first kernel moves the particles on
 to their next hit. This is repeated a fixed number of times, after
-which the full kernel finishes the particles that are still moving. The
-values *hit*\ , *cell*\ , *inside/hit* and *event* only change the move
-if the simulation has surfaces. The setting changes performance, not the particle
+which the full kernel finishes the particles that are still moving. If
+the simulation has no surfaces, *hit*\ , *cell* and *event* act as
+*auto*\ , and *inside/hit* as *inside*\ . The setting changes performance, not the particle
 trajectories, but the order in which particles are deleted or sent to
 other processors can change, and with it the random numbers a particle
 is assigned later. The *hit*\ , *cell*\ , *inside/hit* and *event*

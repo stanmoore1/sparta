@@ -1041,7 +1041,12 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
       // the straight-line pass cannot be used for axisymmetry (DIM == 1),
       //   whose radial coordinate needs axi_remap(), or with a field
 
-      const int move_split = sparta->kokkos->move_split;
+      // the lean kernels need surfs: without them, choose as the default does
+
+      int move_split = sparta->kokkos->move_split;
+      if (!SURF && (move_split == SPLIT_HIT || move_split == SPLIT_CELL ||
+                    move_split == SPLIT_EVENT))
+        move_split = SPLIT_AUTO;
       const int concurrency = move_space.concurrency();
       const int particle_count = pstop - pstart;
       const int can_inside =
@@ -1977,8 +1982,13 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
   double* hi = d_cells[icell].hi;
   cellint* neigh = d_cells[icell].neigh;
   int nmask = d_cells[icell].nmask;
+
+  // a resumed particle keeps its count of consecutive immobile iterations
+
   stuck_iterate = 0;
-  if (islot >= 0 && SURF != SURF_FULL) stuck_iterate = d_event[islot].stuck;
+  if (islot >= 0)
+    stuck_iterate = (SURF == SURF_FULL) ?
+      d_defer_state[islot].stuck : d_event[islot].stuck;
 
   // a resumed particle was already counted in this cell
 
@@ -2175,7 +2185,7 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
              domain_kk_copy.obj.bflag[outface] == SURFACE) ||
             (SURF == SURF_DEFER_CELL &&
              d_cells[icell].nsurf > 0 && pflag != PEXIT)) {
-          defer_move(i,icell,dtremain,xnew,pflag,exclude);
+          defer_move(i,icell,dtremain,xnew,pflag,exclude,stuck_iterate);
           return;
         }
       }
@@ -2406,7 +2416,7 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
             d_nscheck_one() -= nsurf;
           else
             reduce.nscheck_one -= nsurf;
-          defer_move(i,icell,dtremain,xnew,pflag,exclude);
+          defer_move(i,icell,dtremain,xnew,pflag,exclude,stuck_iterate);
           return;
         }
 

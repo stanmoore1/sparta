@@ -132,7 +132,7 @@ struct MoveEvent {
 
 struct DeferState {
   double xnew[3];
-  int pflag,exclude;
+  int pflag,exclude,stuck;
 };
 
 class UpdateKokkos : public Update {
@@ -242,7 +242,8 @@ class UpdateKokkos : public Update {
 
   KOKKOS_INLINE_FUNCTION
   void defer_move(const int i, const int icell, const double dtremain,
-                  const double *xnew, const int pflag, const int exclude) const
+                  const double *xnew, const int pflag, const int exclude,
+                  const int stuck) const
   {
     d_particles[i].icell = icell;
     d_particles[i].dtremain = dtremain;
@@ -255,6 +256,7 @@ class UpdateKokkos : public Update {
     state.xnew[2] = xnew[2];
     state.pflag = pflag;
     state.exclude = exclude;
+    state.stuck = stuck;
   }
 
   double dt;
