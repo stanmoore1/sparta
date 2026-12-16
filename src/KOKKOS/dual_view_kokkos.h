@@ -1278,6 +1278,31 @@ class DualView : public Kokkos::DualView<DataType, Properties...> {
       base_type::sync_host();
   }
 
+  // The execution-space forms Kokkos offers for an asynchronous copy.  The
+  // emulation copies synchronously: fence the instance so that whatever was
+  // queued on it ahead of the copy has finished, then copy as above.  That
+  // keeps the coherence checks, but it cannot reproduce a race against a
+  // copy still in flight -- that has to be reasoned about separately.
+  template <class ExecSpace>
+  void sync_device(const ExecSpace &exec)
+  {
+    if constexpr (SPLIT) {
+      exec.fence("SPARTA::DualView::sync_device");
+      sync_device();
+    } else
+      base_type::sync_device(exec);
+  }
+
+  template <class ExecSpace>
+  void sync_host(const ExecSpace &exec)
+  {
+    if constexpr (SPLIT) {
+      exec.fence("SPARTA::DualView::sync_host");
+      sync_host();
+    } else
+      base_type::sync_host(exec);
+  }
+
   template <class Device>
   void sync()
   {
