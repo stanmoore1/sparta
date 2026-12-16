@@ -33,13 +33,14 @@ package command
              dense = store per-cell particle lists in a 2d array (default)
              flat = store per-cell particle lists back to back in a 1d array
              sliced = store per-cell particle lists in a 1d array, interleaved in blocks of 32 cells
-           move/split value = auto or no or inside or hit or cell or inside/hit
+           move/split value = auto or no or inside or hit or cell or inside/hit or event
              auto = inside on GPUs while it pays off, no on CPUs (default)
              no = move all particles with one kernel
              inside = first move the particles that stay inside a grid cell with no surfaces
              hit = first move the particles that do not hit a surface
              cell = first move the particles that do not reach a grid cell with surfaces
              inside/hit = inside, then hit for the remaining particles
+             event = stop particles at each surface hit, one kernel per surface collision model
 
 
 
@@ -148,13 +149,18 @@ that does not collide with a surface element or with a face of the
 simulation box that is treated as a surface. With *cell*\ , it also has
 no surface intersection tests, and lists every particle that reaches a
 grid cell with surfaces. With *inside/hit*\ , the particles listed by
-the *inside* kernel are moved by the *hit* kernel. The values *hit*\ ,
-*cell* and *inside/hit* only change the move if the simulation has
-surfaces. The setting changes performance, not the particle
+the *inside* kernel are moved by the *hit* kernel. With *event*\ , the
+first kernel stops a particle where it hits a surface element. A
+separate kernel for each :doc:`surf_collide <surf_collide>` model then
+performs those collisions, and the first kernel moves the particles on
+to their next hit. This is repeated a fixed number of times, after
+which the full kernel finishes the particles that are still moving. The
+values *hit*\ , *cell*\ , *inside/hit* and *event* only change the move
+if the simulation has surfaces. The setting changes performance, not the particle
 trajectories, but the order in which particles are deleted or sent to
 other processors can change, and with it the random numbers a particle
-is assigned later. The *hit*\ , *cell* and *inside/hit* values are
-experimental.
+is assigned later. The *hit*\ , *cell*\ , *inside/hit* and *event*
+values are experimental.
 
 The *plist* keyword chooses how the list of particles in each grid
 cell is stored. With *dense*\ , the lists are rows of a 2d array, each

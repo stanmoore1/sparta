@@ -296,6 +296,7 @@ void KokkosSPARTA::accelerator(int narg, char **arg)
       else if (strcmp(arg[iarg+1],"hit") == 0) move_split = 3;
       else if (strcmp(arg[iarg+1],"cell") == 0) move_split = 4;
       else if (strcmp(arg[iarg+1],"inside/hit") == 0) move_split = 5;
+      else if (strcmp(arg[iarg+1],"event") == 0) move_split = 6;
       else error->all(FLERR,"Illegal package kokkos command");
       iarg += 2;
     } else if (strcmp(arg[iarg],"plist") == 0) {

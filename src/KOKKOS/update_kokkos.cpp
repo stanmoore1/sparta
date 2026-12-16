@@ -589,6 +589,164 @@ void UpdateKokkos::run(int nsteps)
 }
 
 /* ----------------------------------------------------------------------
+   tally one surf collision in the active surf computes
+------------------------------------------------------------------------- */
+
+template<int ATOMIC_REDUCTION>
+KOKKOS_INLINE_FUNCTION
+void UpdateKokkos::surf_tallies(const double dtremain, const int isurf,
+                                const int icell, const int reaction,
+                                Particle::OnePart *iorig,
+                                Particle::OnePart *ipart,
+                                Particle::OnePart *jpart) const
+{
+  for (int m = 0; m < nslist_surf; m++)
+    UK_SLIST_SURF(m).
+          surf_tally_kk<ATOMIC_REDUCTION>(dtremain,isurf,icell,reaction,iorig,ipart,jpart);
+  for (int m = 0; m < nslist_isurf; m++)
+    UK_SLIST_ISURF(m).
+          surf_tally_kk<ATOMIC_REDUCTION>(dtremain,isurf,icell,reaction,iorig,ipart,jpart);
+  for (int m = 0; m < nslist_coll_tally; m++)
+    UK_SLIST_COLL_TALLY(m).
+          surf_tally_kk(dtremain,isurf,icell,reaction,iorig,ipart,jpart);
+  for (int m = 0; m < nslist_react_tally; m++)
+    UK_SLIST_REACT_TALLY(m).
+          surf_tally_kk(dtremain,isurf,icell,reaction,iorig,ipart,jpart);
+  for (int m = 0; m < nslist_react_isurf; m++)
+    UK_SLIST_REACT_ISURF(m).
+          surf_tally_kk<ATOMIC_REDUCTION>(dtremain,isurf,icell,reaction,iorig,ipart,jpart);
+  for (int m = 0; m < nslist_react_surf; m++)
+    UK_SLIST_REACT_SURF(m).
+          surf_tally_kk<ATOMIC_REDUCTION>(dtremain,isurf,icell,reaction,iorig,ipart,jpart);
+}
+
+/* ----------------------------------------------------------------------
+   event move: resume the particles of the event list in the lean kernel
+   same fixed-thread scheme as the indirect kernel
+------------------------------------------------------------------------- */
+
+template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
+KOKKOS_INLINE_FUNCTION
+void UpdateKokkos::operator()(TagUpdateMoveEvent<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>,
+     const int &i, UPDATE_REDUCE &reduce) const {
+  const int n = d_nevent();
+  for (int j = i; j < n; j += indirect_stride)
+    moveOne<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>(d_event(j).i,reduce,j);
+}
+
+/* ----------------------------------------------------------------------
+   event move: perform the surf collisions of surf collide model event_sc
+   one kernel per model, so the model is a template argument, not a switch
+   this is the surf collision section of moveOne(), which then continues the
+     move itself.  Here the particle is flagged PSURF with its remaining
+     time, exactly as a particle created by a surf reaction is, and the next
+     lean kernel resumes it
+------------------------------------------------------------------------- */
+
+template<class SC, int DIM, int REACT, int ATOMIC_REDUCTION>
+KOKKOS_INLINE_FUNCTION
+void UpdateKokkos::operator()(TagUpdateMoveCollide<SC,DIM,REACT,ATOMIC_REDUCTION>,
+     const int &i) const {
+  if (d_error_flag() || d_retry()) return;
+
+  const SC &sc = ((const SC *) d_sc[event_style].data())[event_slot];
+  const int n = d_nevent();
+
+  for (int j = i; j < n; j += indirect_stride) {
+    const MoveEvent &event = d_event[j];
+    if (event.isc != event_sc) continue;
+
+    const int isurf = event.isurf;
+    Particle::OnePart &particle_i = d_particles[event.i];
+    Particle::OnePart iorig;
+    Particle::OnePart *ipart = &particle_i;
+    const int icell = particle_i.icell;
+    double dtremain = particle_i.dtremain;
+    int reaction;
+
+    const double *norm = DIM == 3 ? d_tris[isurf].norm : d_lines[isurf].norm;
+    const int isr = DIM == 3 ? d_tris[isurf].isr : d_lines[isurf].isr;
+
+    if (nsurf_tally) iorig = particle_i;
+
+    Particle::OnePart *jpart = sc.template collide_kokkos<REACT,ATOMIC_REDUCTION>
+      (ipart,dtremain,isurf,norm,isr,reaction,d_retry,d_nlocal);
+
+    if (jpart) {
+      jpart->flag = PSURF + 1 + isurf;
+      jpart->dtremain = dtremain;
+      jpart->weight = particle_i.weight;
+    }
+
+    if (nsurf_tally)
+      surf_tallies<ATOMIC_REDUCTION>(dtremain,isurf,icell,reaction,&iorig,ipart,jpart);
+
+    Kokkos::atomic_inc(&d_nscollide_one());
+
+    // if ipart = NULL, particle discarded due to surface chem
+    // if stuck, discard it as well
+    // the lean kernel puts a discarded particle on the migrate list
+
+    if (ipart == NULL) particle_i.flag = PDISCARD;
+    else if (event.stuck < MAXSTUCK) {
+      particle_i.flag = PSURF + 1 + isurf;
+      particle_i.dtremain = dtremain;
+    } else {
+      particle_i.flag = PDISCARD;
+      Kokkos::atomic_inc(&d_nstuck());
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------
+   event move: launch the surf collide kernel of each surf collide model
+   every kernel loops over the whole event list and skips other models'
+     events, so that no kernel waits for the host to count or sort events
+------------------------------------------------------------------------- */
+
+template<int DIM, int REACT>
+void UpdateKokkos::launch_collide(const DeviceType &move_space)
+{
+#if defined SPARTA_KOKKOS_GPU
+  const int serial = 0;
+#else
+  const int serial = !sparta->kokkos->need_atomics;
+#endif
+
+#define SC_CASE(TAG,TYPE)                                               \
+    case TAG:                                                           \
+      if (serial)                                                       \
+        Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType,            \
+          TagUpdateMoveCollide<TYPE,DIM,REACT,0> >                      \
+          (move_space,0,indirect_stride),*this);                        \
+      else                                                              \
+        Kokkos::parallel_for(Kokkos::RangePolicy<DeviceType,            \
+          TagUpdateMoveCollide<TYPE,DIM,REACT,-1> >                     \
+          (move_space,0,indirect_stride),*this);                        \
+      break;
+
+  for (int n = 0; n < surf->nsc; n++) {
+    event_sc = n;
+    event_style = h_sc_type[n];
+    event_slot = h_sc_map[n];
+
+    switch (event_style) {
+      SC_CASE(SC_SPECULAR,SurfCollideSpecularKokkos)
+      SC_CASE(SC_DIFFUSE,SurfCollideDiffuseKokkos)
+      SC_CASE(SC_VANISH,SurfCollideVanishKokkos)
+      SC_CASE(SC_PISTON,SurfCollidePistonKokkos)
+      SC_CASE(SC_TRANSPARENT,SurfCollideTransparentKokkos)
+      SC_CASE(SC_ADIABATIC,SurfCollideAdiabaticKokkos)
+      SC_CASE(SC_IMPULSIVE,SurfCollideImpulsiveKokkos)
+      SC_CASE(SC_TD,SurfCollideTDKokkos)
+      SC_CASE(SC_CLL,SurfCollideCLLKokkos)
+    }
+  }
+
+#undef SC_CASE
+}
+
+/* ----------------------------------------------------------------------
    launch one kernel of a split move over start to stop-1, counting in result
    TAG = TagUpdateMove, TagUpdateMoveIndirect or TagUpdateMoveDeferred
    threaded backends count in the reduction, as the single-kernel move does
@@ -842,7 +1000,8 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
       h_nlocal() = particle->nlocal;
       if (continue_loop_flag) h_nmigrate() = nmigrate;
       int two_pass_count = 0;   // particles given to the first pass
-      int lean_count = 0;       // 1 if a lean kernel counted in d_lean_reduce
+      int lean_count = 0;       // lean kernels that counted in d_pass_reduce,
+                                //   -1 if one counted in d_lean_reduce
 
       Kokkos::deep_copy(move_space,d_scalars,h_scalars);
       Kokkos::deep_copy(move_space,d_scalars_big,h_scalars_big);
@@ -910,6 +1069,59 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
         else if (can_inside) split = SPLIT_INSIDE;
       } else if (SURF) split = move_split;
 
+      if (split == SPLIT_EVENT) {
+
+        // event move.  the lean kernel stops each particle at its first surf
+        //   hit and records the event.  Then, MOVE_EVENT_PASSES times: one
+        //   kernel per surf collide model performs the collisions, and a
+        //   lean kernel resumes those particles to their next event
+        // the last lean kernel defers instead of recording, and the full
+        //   kernel finishes what is deferred: particles with more hits than
+        //   passes, and particles that reach a box face treated as a surf
+        // the sequence is fixed and no kernel waits for the host: each loops
+        //   over the device-side count of the list before it
+
+        if constexpr (SURF) {
+          indirect_stride = concurrency;
+          if ((int) d_event.extent(0) < particle_count) {
+            const size_t nmax = (size_t) (particle_count*1.05);
+            MemKK::realloc_kokkos(d_event,"update:event",nmax);
+            MemKK::realloc_kokkos(d_event_out,"update:event_out",nmax);
+            MemKK::realloc_kokkos(d_defer_list,"update:defer_list",nmax);
+            MemKK::realloc_kokkos(d_defer_state,"update:defer_state",nmax);
+          }
+          if (!d_nevent.data()) {
+            d_nevent = decltype(d_nevent)("update:nevent");
+            d_nevent_out = decltype(d_nevent_out)("update:nevent_out");
+            for (int m = 0; m <= MOVE_EVENT_PASSES; m++) {
+              d_pass_reduce[m] = decltype(d_lean_reduce)("update:pass_reduce");
+              h_pass_reduce[m] = decltype(h_lean_reduce)("update:pass_reduce_mirror");
+            }
+          }
+          if (!d_ndefer.data()) d_ndefer = decltype(d_ndefer)("update:ndefer");
+          Kokkos::deep_copy(move_space,d_ndefer,0);
+          Kokkos::deep_copy(move_space,d_nevent_out,0);
+
+          launch_move<TagUpdateMove,DIM,SURF_EVENT,REACT,OPT>(move_space,pstart,pstop,d_pass_reduce[0]);
+
+          for (int m = 1; m <= MOVE_EVENT_PASSES; m++) {
+            std::swap(d_event,d_event_out);
+            std::swap(d_nevent,d_nevent_out);
+            Kokkos::deep_copy(move_space,d_nevent_out,0);
+            launch_collide<DIM,REACT>(move_space);
+            if (m < MOVE_EVENT_PASSES)
+              launch_move<TagUpdateMoveEvent,DIM,SURF_EVENT,REACT,OPT>(move_space,0,concurrency,d_pass_reduce[m]);
+            else
+              launch_move<TagUpdateMoveEvent,DIM,SURF_DEFER_HIT,REACT,OPT>(move_space,0,concurrency,d_pass_reduce[m]);
+          }
+          for (int m = 0; m <= MOVE_EVENT_PASSES; m++)
+            Kokkos::deep_copy(move_space,h_pass_reduce[m],d_pass_reduce[m]);
+          lean_count = MOVE_EVENT_PASSES+1;
+
+          launch_move<TagUpdateMoveDeferred,DIM,SURF_FULL,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
+        }
+      } else
+
       if (split != SPLIT_NO) {
         indirect_stride = concurrency;
 
@@ -956,7 +1168,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
           else
             launch_move<TagUpdateMove,DIM,SURF_DEFER_CELL,REACT,OPT>(move_space,pstart,pstop,d_lean_reduce);
           Kokkos::deep_copy(move_space,h_lean_reduce,d_lean_reduce);
-          lean_count = 1;
+          lean_count = -1;
 
           launch_move<TagUpdateMoveDeferred,DIM,SURF_FULL,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
         }
@@ -1003,7 +1215,8 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
       // keep the first pass while it completes at least MOVE_TWO_PASS_KEEP of
       //   the particles, else retry it after MOVE_TWO_PASS_RECHECK steps
 
-      if (lean_count) reduce += h_lean_reduce();
+      if (lean_count < 0) reduce += h_lean_reduce();
+      for (int m = 0; m < lean_count; m++) reduce += h_pass_reduce[m]();
 
       if (two_pass_count > 0) {
         const int ncompleted = two_pass_count - h_not_updated_cnt();
@@ -1552,7 +1765,7 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
   // let pflag = PEXIT persist to check during axisymmetric cell crossing
 
   if (DIM < 3) xnew[2] = 0.0;
-  if (islot >= 0) {
+  if (islot >= 0 && SURF == SURF_FULL) {
 
     // resume a deferred move exactly where the lean kernel left it
 
@@ -1765,8 +1978,9 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
   cellint* neigh = d_cells[icell].neigh;
   int nmask = d_cells[icell].nmask;
   stuck_iterate = 0;
+  if (islot >= 0 && SURF != SURF_FULL) stuck_iterate = d_event[islot].stuck;
 
-  // the lean kernel already counted a resumed particle in this cell
+  // a resumed particle was already counted in this cell
 
   if (islot < 0) {
     if (ATOMIC_REDUCTION == 1)
@@ -2161,6 +2375,25 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
         // lean kernel of the split move: the full kernel does the collision
         // first undo what this iteration changed: xnew and the nscheck count
 
+        // lean kernel of the event move: stop at the hit and record it
+        // set x to collision point and decrement dtremain, as below
+
+        if (cflag && SURF == SURF_EVENT) {
+          x[0] = minxc[0];
+          x[1] = minxc[1];
+          if (DIM == 3) x[2] = minxc[2];
+          if (DIM == 1) {
+            v[1] = minvc[1];
+            v[2] = minvc[2];
+          }
+          particle_i.icell = icell;
+          particle_i.dtremain = dtremain * (1.0 - minparam*frac);
+          record_event(i,minsurf,
+                       DIM == 3 ? d_tris[minsurf].isc : d_lines[minsurf].isc,
+                       minparam <= 1.0e-14 ? stuck_iterate+1 : 0);
+          return;
+        }
+
         if (cflag && SURF == SURF_DEFER_HIT) {
           if (outface != INTERIOR) {
             xnew[0] = xhold[0];
@@ -2225,26 +2458,8 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
             jpart->weight = particle_i.weight;
           }
 
-          if (nsurf_tally) {
-            for (int m = 0; m < nslist_surf; m++)
-              UK_SLIST_SURF(m).
-                    surf_tally_kk<ATOMIC_REDUCTION>(dtremain,minsurf,icell,reaction,&iorig,ipart,jpart);
-            for (int m = 0; m < nslist_isurf; m++)
-              UK_SLIST_ISURF(m).
-                    surf_tally_kk<ATOMIC_REDUCTION>(dtremain,minsurf,icell,reaction,&iorig,ipart,jpart);
-            for (int m = 0; m < nslist_coll_tally; m++)
-              UK_SLIST_COLL_TALLY(m).
-                    surf_tally_kk(dtremain,minsurf,icell,reaction,&iorig,ipart,jpart);
-            for (int m = 0; m < nslist_react_tally; m++)
-              UK_SLIST_REACT_TALLY(m).
-                    surf_tally_kk(dtremain,minsurf,icell,reaction,&iorig,ipart,jpart);
-            for (int m = 0; m < nslist_react_isurf; m++)
-              UK_SLIST_REACT_ISURF(m).
-                    surf_tally_kk<ATOMIC_REDUCTION>(dtremain,minsurf,icell,reaction,&iorig,ipart,jpart);
-            for (int m = 0; m < nslist_react_surf; m++)
-              UK_SLIST_REACT_SURF(m).
-                    surf_tally_kk<ATOMIC_REDUCTION>(dtremain,minsurf,icell,reaction,&iorig,ipart,jpart);
-          }
+          if (nsurf_tally)
+            surf_tallies<ATOMIC_REDUCTION>(dtremain,minsurf,icell,reaction,&iorig,ipart,jpart);
 
           // stuck_iterate = consecutive iterations particle is immobile
 

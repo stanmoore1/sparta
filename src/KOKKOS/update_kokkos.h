@@ -101,12 +101,32 @@ struct TagUpdateMoveFirstPass{};
 //   SURF_DEFER_HIT  = defers at a surf hit: no collide, react or tally code
 //   SURF_DEFER_CELL = defers in any cell with surfs: also no line/tri
 //                     intersection code
+//   SURF_EVENT      = as SURF_DEFER_HIT, but stops at the surf hit and
+//                     records it as an event for a surf collide kernel
 
-enum{SURF_NONE,SURF_FULL,SURF_DEFER_HIT,SURF_DEFER_CELL};
-enum{SPLIT_AUTO,SPLIT_NO,SPLIT_INSIDE,SPLIT_HIT,SPLIT_CELL,SPLIT_INSIDE_HIT};  // move/split
+enum{SURF_NONE,SURF_FULL,SURF_DEFER_HIT,SURF_DEFER_CELL,SURF_EVENT};
+enum{SPLIT_AUTO,SPLIT_NO,SPLIT_INSIDE,SPLIT_HIT,SPLIT_CELL,SPLIT_INSIDE_HIT,
+     SPLIT_EVENT};                                // move/split
+
+#define MOVE_EVENT_PASSES 2   // rounds of surf collide kernels in an event move
 
 template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
 struct TagUpdateMoveDeferred{};
+
+// event move: kernels for the particles stopped at a surf hit, and for the
+//   surf collisions of one surf collide model (SC = its Kokkos class)
+
+template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
+struct TagUpdateMoveEvent{};
+template<class SC, int DIM, int REACT, int ATOMIC_REDUCTION>
+struct TagUpdateMoveCollide{};
+
+// a particle stopped at a surf hit: its index, the surf it hit, that surf's
+//   collide model, and how many consecutive hits it has not moved between
+
+struct MoveEvent {
+  int i,isurf,isc,stuck;
+};
 
 // state of a deferred particle that Particle::OnePart does not hold
 
@@ -149,7 +169,17 @@ class UpdateKokkos : public Update {
   void operator()(TagUpdateMoveDeferred<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>,
                   const int&, UPDATE_REDUCE&) const;
 
-  // move one particle.  islot >= 0 resumes the deferred move in that slot
+  template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
+  KOKKOS_INLINE_FUNCTION
+  void operator()(TagUpdateMoveEvent<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>,
+                  const int&, UPDATE_REDUCE&) const;
+
+  template<class SC, int DIM, int REACT, int ATOMIC_REDUCTION>
+  KOKKOS_INLINE_FUNCTION
+  void operator()(TagUpdateMoveCollide<SC,DIM,REACT,ATOMIC_REDUCTION>, const int&) const;
+
+  // move one particle.  islot >= 0 resumes the move of the particle in that
+  //   slot of the deferred list (SURF_FULL) or of the event list (lean kernels)
 
   template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
@@ -172,6 +202,40 @@ class UpdateKokkos : public Update {
   Kokkos::View<int> d_ndefer;
   Kokkos::View<int*> d_defer_list;
   Kokkos::View<DeferState*> d_defer_state;
+
+  // event move: the events the surf collide kernels and the next lean
+  //   kernel read, the events the running lean kernel records, and the
+  //   surf collide model the launched collide kernel is for
+
+  Kokkos::View<int> d_nevent,d_nevent_out;
+  Kokkos::View<MoveEvent*> d_event,d_event_out;
+  int event_sc,event_style,event_slot;
+  Kokkos::View<UPDATE_REDUCE,DeviceType> d_pass_reduce[MOVE_EVENT_PASSES+1];
+  Kokkos::View<UPDATE_REDUCE,SPAHostType> h_pass_reduce[MOVE_EVENT_PASSES+1];
+
+  template<int DIM, int REACT> void launch_collide(const DeviceType &);
+
+  // record that particle i stopped at a hit of surf isurf
+
+  KOKKOS_INLINE_FUNCTION
+  void record_event(const int i, const int isurf, const int isc,
+                    const int stuck) const
+  {
+    const int islot = Kokkos::atomic_fetch_add(&d_nevent_out(),1);
+    MoveEvent &event = d_event_out[islot];
+    event.i = i;
+    event.isurf = isurf;
+    event.isc = isc;
+    event.stuck = stuck;
+  }
+
+  // tally one surf collision in the active surf computes
+
+  template<int ATOMIC_REDUCTION>
+  KOKKOS_INLINE_FUNCTION
+  void surf_tallies(const double dtremain, const int isurf, const int icell,
+                    const int reaction, Particle::OnePart *iorig,
+                    Particle::OnePart *ipart, Particle::OnePart *jpart) const;
 
   // defer the rest of particle i's move to the full kernel
   // the arguments must be the state its advection loop iteration began with
