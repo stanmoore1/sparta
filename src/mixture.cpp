@@ -400,7 +400,7 @@ void Mixture::params(int narg, char **arg)
   int deleteflag = 0;
   int fracflag = 0;
   int groupflag = 0;
-  double fracvalue;
+  double fracvalue = 0.0;
   int grouparg;
 
   int iarg = 0;

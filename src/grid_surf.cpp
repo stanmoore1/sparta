@@ -1001,7 +1001,7 @@ void Grid::surf2grid_split(int subflag, int outflag)
 {
   int i,isub,nsplitone,xsub;
   int *surfmap,*ptr;
-  double t1,t2;
+  double t1 = 0.0, t2;
   double *vols;
   double xsplit[3];
   ChildCell *c;

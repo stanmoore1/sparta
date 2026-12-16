@@ -836,7 +836,7 @@ double Variable::compute_equal(int ivar)
 
   EvalGuard guard(eval_in_progress,ivar);
 
-  double value;
+  double value = 0.0;
   if (style[ivar] == EQUAL) value = evaluate(data[ivar][0],NULL);
   else if (style[ivar] == INTERNAL) value = dvalue[ivar];
   else if (style[ivar] == PYTHON) python->invoke_function(pyindex[ivar],nullptr,&value);
