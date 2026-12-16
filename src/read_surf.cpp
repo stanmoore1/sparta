@@ -2151,7 +2151,7 @@ void ReadSurf::check_neighbor_norm_2d()
   // NOTE: may need rendezvous comm to do this
   // NOTE: could do this before transferring local lines to Surf::lines
 
-  if (distributed || !distributed) return;
+  return;
 
   /*
   int p1,p2;
@@ -2223,7 +2223,7 @@ void ReadSurf::check_neighbor_norm_3d()
   // NOTE: may need rendezvous comm to do this
   // NOTE: could do this before transferring local tris to Surf::tris
 
-  if (distributed || !distributed) return;
+  return;
 
   /*
   int ntri_file;

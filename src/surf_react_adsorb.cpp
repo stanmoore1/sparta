@@ -1922,7 +1922,7 @@ void SurfReactAdsorb::readfile_gs(char *fname)
           strncpy(r->id_reactants[r->nreactant],&(word[start]),n-start-4);
           r->id_reactants[r->nreactant][n-start-4] = '\0';
           r->state_reactants[r->nreactant] = new char[1]();
-          strncpy(r->state_reactants[r->nreactant],1+strstr(word,"("),1);
+          r->state_reactants[r->nreactant][0] = *(1+strstr(word,"("));
           r->nreactant++;
 
         } else {
@@ -1963,7 +1963,7 @@ void SurfReactAdsorb::readfile_gs(char *fname)
           strncpy(r->id_products[r->nproduct],&(word[start]),n-start-4);
           r->id_products[r->nproduct][n-start-4] = '\0';
           r->state_products[r->nproduct] = new char[1]();
-          strncpy(r->state_products[r->nproduct],1+strstr(word,"("),1);
+          r->state_products[r->nproduct][0] = *(1+strstr(word,"("));
 
           if(r->state_products[r->nproduct][0] == 'g')
             {
@@ -2698,7 +2698,7 @@ void SurfReactAdsorb::readfile_ps(char *fname)
           r->id_reactants[r->nreactant] = new char[n-start-3]();
           strncpy(r->id_reactants[r->nreactant],&(word[start]),n-start-4);
           r->state_reactants[r->nreactant] = new char[1]();
-          strncpy(r->state_reactants[r->nreactant],1+strstr(word,"("),1);
+          r->state_reactants[r->nreactant][0] = *(1+strstr(word,"("));
           r->nreactant++;
         } else {
           if (r->nproduct == MAXPRODUCT_PS) {
@@ -2729,7 +2729,7 @@ void SurfReactAdsorb::readfile_ps(char *fname)
           r->id_products[r->nproduct] = new char[n-start-3]();
           strncpy(r->id_products[r->nproduct],&(word[start]),n-start-4);
           r->state_products[r->nproduct] = new char[1]();
-          strncpy(r->state_products[r->nproduct],1+strstr(word,"("),1);
+          r->state_products[r->nproduct][0] = *(1+strstr(word,"("));
 
           if(r->state_products[r->nproduct][0] == 'g')
             {

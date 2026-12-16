@@ -10,4 +10,6 @@ set(SPARTA_MACHINE
 # ################### END   SPARTA OPTIONS ####################
 
 # ################### BEGIN KOKKOS OPTIONS ####################
+set(Kokkos_ENABLE_SERIAL ON CACHE BOOL "" FORCE)
+set(Kokkos_ENABLE_OPENMP ON CACHE BOOL "" FORCE)
 # ################### END   KOKKOS OPTIONS ####################

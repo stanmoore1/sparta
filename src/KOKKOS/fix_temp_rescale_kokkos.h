@@ -75,8 +75,8 @@ class FixTempRescaleKokkos : public FixTempRescale {
   CellPList d_plist;
   t_cell_1d d_cells;
 
-  void end_of_step_no_average(double);
-  void end_of_step_average(double);
+  void end_of_step_no_average(double) override;
+  void end_of_step_average(double) override;
 };
 
 }

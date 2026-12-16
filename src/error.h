@@ -27,14 +27,14 @@ class Error : protected Pointers {
 
   Error(class SPARTA *);
 
-  void universe_all(const char *, int, const char *);
-  void universe_one(const char *, int, const char *);
+  [[noreturn]] void universe_all(const char *, int, const char *);
+  [[noreturn]] void universe_one(const char *, int, const char *);
 
-  void all(const char *, int, const char *);
-  void one(const char *, int, const char *);
+  [[noreturn]] void all(const char *, int, const char *);
+  [[noreturn]] void one(const char *, int, const char *);
   void warning(const char *, int, const char *, int = 1);
   void message(const char *, int, const char *, int = 1);
-  void done();
+  [[noreturn]] void done();
 
   // last error message handling for the library interface
 

@@ -31,7 +31,7 @@ class IrregularKokkos : public Irregular {
 
   IrregularKokkos(class SPARTA *);
   ~IrregularKokkos();
-  int create_data_uniform(int, int *, int sort = 0);
+  int create_data_uniform(int, int *, int sort = 0) override;
   void exchange_uniform(DAT::t_char_1d, int, char *, DAT::t_char_1d);
 
   KOKKOS_INLINE_FUNCTION

@@ -212,7 +212,7 @@ class Update : protected Pointers {
   // variants of moveperturb method
   // adjust end-of-move x,v due to perturbation on straight-line advection
 
-  inline void field2d(int i, int icell, double dt, double *x, double *v) {
+  inline void field2d(int /*i*/, int /*icell*/, double dt, double *x, double *v) {
     double dtsq = 0.5*dt*dt;
     x[0] += dtsq*field[0];
     x[1] += dtsq*field[1];
@@ -220,7 +220,7 @@ class Update : protected Pointers {
     v[1] += dt*field[1];
   };
 
-  inline void field3d(int i, int icell, double dt, double *x, double *v) {
+  inline void field3d(int /*i*/, int /*icell*/, double dt, double *x, double *v) {
     double dtsq = 0.5*dt*dt;
     x[0] += dtsq*field[0];
     x[1] += dtsq*field[1];

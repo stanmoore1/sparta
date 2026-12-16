@@ -74,10 +74,10 @@ class SurfReactAdsorbKokkos : public SurfReactAdsorb {
   SurfReactAdsorbKokkos(class SPARTA *, int, char **);
   SurfReactAdsorbKokkos(class SPARTA *);
   ~SurfReactAdsorbKokkos();
-  void init();
+  void init() override;
   void grid_changed() override;
-  void tally_reset();
-  void tally_update();
+  void tally_reset() override;
+  void tally_update() override;
 
   void pre_react();
   void post_react();

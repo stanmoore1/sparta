@@ -466,7 +466,8 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
                                                 Particle::OnePart *jp)
 {
 
-  double State_prob,Fraction_Rot,Fraction_Vib,E_Dispose;
+  double State_prob,Fraction_Rot,Fraction_Vib;
+  double E_Dispose = precoln.etrans;
   int i,rotdof,vibdof,max_level,ivib;
 
   Particle::OnePart *p;
@@ -486,8 +487,6 @@ void CollideVSS::EEXCHANGE_NonReactingEDisposal(Particle::OnePart *ip,
     jp->evib = 0.0;
 
   } else {
-    E_Dispose = precoln.etrans;
-
     // This is pairwise Borgnakke-Larsen relaxation: each internal mode that
     // relaxes adds back only its OWN energy (E_Dispose += p->erot; sample;
     // E_Dispose -= p->erot), so it exchanges energy with the translational

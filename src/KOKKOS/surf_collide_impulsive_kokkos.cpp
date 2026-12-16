@@ -47,18 +47,18 @@ enum{NUMERIC,CUSTOM,VARIABLE,VAREQUAL,VARSURF};   // surf_collide classes
 
 SurfCollideImpulsiveKokkos::SurfCollideImpulsiveKokkos(SPARTA *sparta, int narg, char **arg) :
   SurfCollideImpulsive(sparta, narg, arg),
-  fix_ambi_kk_copy(sparta),
-  fix_vibmode_kk_copy(sparta),
-#ifdef SPARTA_KOKKOS_FIXED_LISTS
-  sr_kk_global_copy{VAL_2(KKCopy<SurfReactGlobalKokkos>(sparta))},
-  sr_kk_prob_copy{VAL_2(KKCopy<SurfReactProbKokkos>(sparta))},
-  sr_kk_adsorb_copy{VAL_2(KKCopy<SurfReactAdsorbKokkos>(sparta))},
-#endif
   rand_pool(12345 + comm->me
 #ifdef SPARTA_KOKKOS_EXACT
             , sparta
 #endif
-           )
+           ),
+  fix_ambi_kk_copy(sparta),
+  fix_vibmode_kk_copy(sparta)
+#ifdef SPARTA_KOKKOS_FIXED_LISTS
+  , sr_kk_global_copy{VAL_2(KKCopy<SurfReactGlobalKokkos>(sparta))},
+  sr_kk_prob_copy{VAL_2(KKCopy<SurfReactProbKokkos>(sparta))},
+  sr_kk_adsorb_copy{VAL_2(KKCopy<SurfReactAdsorbKokkos>(sparta))}
+#endif
 {
   kokkosable = 1;
 
@@ -89,18 +89,18 @@ SurfCollideImpulsiveKokkos::SurfCollideImpulsiveKokkos(SPARTA *sparta, int narg,
 
 SurfCollideImpulsiveKokkos::SurfCollideImpulsiveKokkos(SPARTA *sparta) :
   SurfCollideImpulsive(sparta),
-  fix_ambi_kk_copy(sparta),
-  fix_vibmode_kk_copy(sparta),
-#ifdef SPARTA_KOKKOS_FIXED_LISTS
-  sr_kk_global_copy{VAL_2(KKCopy<SurfReactGlobalKokkos>(sparta))},
-  sr_kk_prob_copy{VAL_2(KKCopy<SurfReactProbKokkos>(sparta))},
-  sr_kk_adsorb_copy{VAL_2(KKCopy<SurfReactAdsorbKokkos>(sparta))},
-#endif
   rand_pool(12345 // seed doesn't matter since it will just be copied over
 #ifdef SPARTA_KOKKOS_EXACT
             , sparta
 #endif
-           )
+           ),
+  fix_ambi_kk_copy(sparta),
+  fix_vibmode_kk_copy(sparta)
+#ifdef SPARTA_KOKKOS_FIXED_LISTS
+  , sr_kk_global_copy{VAL_2(KKCopy<SurfReactGlobalKokkos>(sparta))},
+  sr_kk_prob_copy{VAL_2(KKCopy<SurfReactProbKokkos>(sparta))},
+  sr_kk_adsorb_copy{VAL_2(KKCopy<SurfReactAdsorbKokkos>(sparta))}
+#endif
 {
   copy = 1;
 }

@@ -1111,7 +1111,7 @@ int Surf::rendezvous_unique(int n, char *inbuf,
   // loop over received requests
   // count duplicates of each owned surf
 
-  bigint bbytes = (bigint) nown * sizeof(int);
+  size_t bbytes = (nown > 0) ? (size_t) nown * sizeof(int) : 0;
   if (bbytes) memset(duplicates,0,bbytes);
 
   int *in_rvous = (int *) inbuf;

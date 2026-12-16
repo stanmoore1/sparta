@@ -128,13 +128,13 @@ class FixEmitFaceFile : public FixEmit {
   virtual void subsonic_sort();
   virtual void subsonic_grid();
 
-  virtual void create_task(int);
-  virtual void perform_task();
+  void create_task(int) override;
+  void perform_task() override;
   void perform_task_onepass();
   virtual void perform_task_twopass();
   virtual void grow_task();
 
-  int option(int, char **);
+  int option(int, char **) override;
   void print_task(int);
 };
 

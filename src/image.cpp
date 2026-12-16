@@ -35,6 +35,7 @@
 #include <png.h>
 #include <zlib.h>
 #include <setjmp.h>
+#include <vector>
 #include "version.h"
 #endif
 
@@ -1876,11 +1877,11 @@ void Image::write_PNG(FILE *fp)
   png_set_text(png_ptr,info_ptr,text_ptr,2);
   png_write_info(png_ptr,info_ptr);
 
-  png_bytep row_pointers[outheight];
+  std::vector<png_bytep> row_pointers(outheight);
   for (int i=0; i < outheight; ++i)
     row_pointers[i] = (png_bytep) &writeBuffer[(outheight-i-1)*3*outwidth];
 
-  png_write_image(png_ptr, row_pointers);
+  png_write_image(png_ptr, row_pointers.data());
   png_write_end(png_ptr, info_ptr);
 
   png_destroy_write_struct(&png_ptr, &info_ptr);

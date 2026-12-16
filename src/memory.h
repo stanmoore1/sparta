@@ -26,7 +26,7 @@ class Memory : protected Pointers {
   void *smalloc(bigint n, const char *, int = 0);
   void *srealloc(void *, bigint n, const char *, int = 0);
   void sfree(void *);
-  void fail(const char *);
+  [[noreturn]] void fail(const char *);
 
 /* ----------------------------------------------------------------------
    create/grow/destroy vecs and multidim arrays with contiguous memory blocks
@@ -49,7 +49,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE **create(TYPE **&array, int n, const char *name) {fail(name);}
+    TYPE **create(TYPE **&/*array*/, int /*n*/, const char *name) {fail(name);}
 
 /* ----------------------------------------------------------------------
    grow or shrink 1d array
@@ -66,7 +66,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE **grow(TYPE **&array, int n, const char *name) {fail(name);}
+    TYPE **grow(TYPE **&/*array*/, int /*n*/, const char *name) {fail(name);}
 
 /* ----------------------------------------------------------------------
    destroy a 1d array
@@ -93,7 +93,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE **create1d_offset(TYPE **&array, int nlo, int nhi, const char *name)
+    TYPE **create1d_offset(TYPE **&/*array*/, int /*nlo*/, int /*nhi*/, const char *name)
     {fail(name);}
 
 /* ----------------------------------------------------------------------
@@ -127,7 +127,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE ***create(TYPE ***&array, int n1, int n2, const char *name)
+    TYPE ***create(TYPE ***&/*array*/, int /*n1*/, int /*n2*/, const char *name)
     {fail(name);}
 
 /* ----------------------------------------------------------------------
@@ -154,7 +154,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE ***grow(TYPE ***&array, int n1, int n2, const char *name)
+    TYPE ***grow(TYPE ***&/*array*/, int /*n1*/, int /*n2*/, const char *name)
     {fail(name);}
 
 /* ----------------------------------------------------------------------
@@ -193,7 +193,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE ***create_ragged(TYPE ***&array, int n1, int *n2, const char *name)
+    TYPE ***create_ragged(TYPE ***&/*array*/, int /*n1*/, int */*n2*/, const char *name)
     {fail(name);}
 
 /* ----------------------------------------------------------------------
@@ -212,7 +212,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE ***create2d_offset(TYPE ***&array, int n1, int n2lo, int n2hi,
+    TYPE ***create2d_offset(TYPE ***&/*array*/, int /*n1*/, int /*n2lo*/, int /*n2hi*/,
                             const char *name) {fail(name);}
 
 /* ----------------------------------------------------------------------
@@ -256,7 +256,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE ****create(TYPE ****&array, int n1, int n2, int n3, const char *name)
+    TYPE ****create(TYPE ****&/*array*/, int /*n1*/, int /*n2*/, int /*n3*/, const char *name)
     {fail(name);}
 
 /* ----------------------------------------------------------------------
@@ -291,7 +291,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE ****grow(TYPE ****&array, int n1, int n2, int n3, const char *name)
+    TYPE ****grow(TYPE ****&/*array*/, int /*n1*/, int /*n2*/, int /*n3*/, const char *name)
     {fail(name);}
 
 /* ----------------------------------------------------------------------
@@ -323,8 +323,8 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE ****create3d_offset(TYPE ****&array, int n1lo, int n1hi,
-                             int n2, int n3, const char *name)
+    TYPE ****create3d_offset(TYPE ****&/*array*/, int /*n1lo*/, int /*n1hi*/,
+                             int /*n2*/, int /*n3*/, const char *name)
     {fail(name);}
 
 /* ----------------------------------------------------------------------
@@ -363,8 +363,8 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE ****create3d_offset(TYPE ****&array, int n1lo, int n1hi,
-                             int n2lo, int n2hi, int n3lo, int n3hi,
+    TYPE ****create3d_offset(TYPE ****&/*array*/, int /*n1lo*/, int /*n1hi*/,
+                             int /*n2lo*/, int /*n2hi*/, int /*n3lo*/, int /*n3hi*/,
                              const char *name)
     {fail(name);}
 
@@ -420,7 +420,7 @@ class Memory : protected Pointers {
     }
 
   template <typename TYPE>
-    TYPE *****create(TYPE *****&array, int n1, int n2, int n3, int n4,
+    TYPE *****create(TYPE *****&/*array*/, int /*n1*/, int /*n2*/, int /*n3*/, int /*n4*/,
                      const char *name)
     {fail(name);}
 
