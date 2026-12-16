@@ -882,7 +882,11 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
       // the straight-line pass cannot be used for axisymmetry (DIM == 1),
       //   whose radial coordinate needs axi_remap(), or with a field
 
-      const int move_split = sparta->kokkos->move_split;
+      // the lean kernels need surfs: without them, choose as the default does
+
+      int move_split = sparta->kokkos->move_split;
+      if (!SURF && (move_split == SPLIT_HIT || move_split == SPLIT_CELL))
+        move_split = SPLIT_AUTO;
       const int concurrency = move_space.concurrency();
       const int particle_count = pstop - pstart;
       const int can_inside =

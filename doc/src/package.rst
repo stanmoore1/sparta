@@ -148,9 +148,9 @@ that does not collide with a surface element or with a face of the
 simulation box that is treated as a surface. With *cell*\ , it also has
 no surface intersection tests, and lists every particle that reaches a
 grid cell with surfaces. With *inside/hit*\ , the particles listed by
-the *inside* kernel are moved by the *hit* kernel. The values *hit*\ ,
-*cell* and *inside/hit* only change the move if the simulation has
-surfaces. The setting changes performance, not the particle
+the *inside* kernel are moved by the *hit* kernel. If the
+simulation has no surfaces, *hit* and *cell* act as *auto*\ , and
+*inside/hit* as *inside*\ . The setting changes performance, not the particle
 trajectories, but the order in which particles are deleted or sent to
 other processors can change, and with it the random numbers a particle
 is assigned later. The *hit*\ , *cell* and *inside/hit* values are
