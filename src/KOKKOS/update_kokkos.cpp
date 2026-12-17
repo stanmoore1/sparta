@@ -593,7 +593,7 @@ void UpdateKokkos::run(int nsteps)
 ------------------------------------------------------------------------- */
 
 template<int ATOMIC_REDUCTION>
-KOKKOS_INLINE_FUNCTION
+KOKKOS_FORCEINLINE_FUNCTION
 void UpdateKokkos::surf_tallies(const double dtremain, const int isurf,
                                 const int icell, const int reaction,
                                 Particle::OnePart *iorig,
@@ -1123,7 +1123,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
             Kokkos::deep_copy(move_space,h_pass_reduce[m],d_pass_reduce[m]);
           lean_count = MOVE_EVENT_PASSES+1;
 
-          launch_move<TagUpdateMoveDeferred,DIM,SURF_FULL,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
+          launch_move<TagUpdateMoveDeferred,DIM,SURF_RESUME,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
         }
       } else
 
@@ -1175,7 +1175,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
           Kokkos::deep_copy(move_space,h_lean_reduce,d_lean_reduce);
           lean_count = -1;
 
-          launch_move<TagUpdateMoveDeferred,DIM,SURF_FULL,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
+          launch_move<TagUpdateMoveDeferred,DIM,SURF_RESUME,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
         }
       } else {
 
@@ -1770,7 +1770,7 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
   // let pflag = PEXIT persist to check during axisymmetric cell crossing
 
   if (DIM < 3) xnew[2] = 0.0;
-  if (islot >= 0 && SURF == SURF_FULL) {
+  if (SURF == SURF_RESUME) {
 
     // resume a deferred move exactly where the lean kernel left it
 
@@ -1986,13 +1986,13 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
   // a resumed particle keeps its count of consecutive immobile iterations
 
   stuck_iterate = 0;
-  if (islot >= 0)
-    stuck_iterate = (SURF == SURF_FULL) ?
-      d_defer_state[islot].stuck : d_event[islot].stuck;
+  if (SURF == SURF_RESUME) stuck_iterate = d_defer_state[islot].stuck;
+  else if (SURF >= SURF_DEFER_HIT && islot >= 0)
+    stuck_iterate = d_event[islot].stuck;
 
   // a resumed particle was already counted in this cell
 
-  if (islot < 0) {
+  if (SURF < SURF_RESUME || islot < 0) {
     if (ATOMIC_REDUCTION == 1)
       Kokkos::atomic_inc(&d_ntouch_one());
     else if (ATOMIC_REDUCTION == 0)

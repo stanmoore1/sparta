@@ -98,13 +98,15 @@ struct TagUpdateMoveFirstPass{};
 //   into it.  the lean variants are first kernels of a split move (package
 //   kokkos move/split), which defer a particle to the full kernel:
 //   SURF_FULL       = everything, defers nothing
+//   SURF_RESUME     = SURF_FULL that resumes the particles a lean kernel
+//                     deferred, so that SURF_FULL itself has no code for it
 //   SURF_DEFER_HIT  = defers at a surf hit: no collide, react or tally code
 //   SURF_DEFER_CELL = defers in any cell with surfs: also no line/tri
 //                     intersection code
 //   SURF_EVENT      = as SURF_DEFER_HIT, but stops at the surf hit and
 //                     records it as an event for a surf collide kernel
 
-enum{SURF_NONE,SURF_FULL,SURF_DEFER_HIT,SURF_DEFER_CELL,SURF_EVENT};
+enum{SURF_NONE,SURF_FULL,SURF_RESUME,SURF_DEFER_HIT,SURF_DEFER_CELL,SURF_EVENT};
 enum{SPLIT_AUTO,SPLIT_NO,SPLIT_INSIDE,SPLIT_HIT,SPLIT_CELL,SPLIT_INSIDE_HIT,
      SPLIT_EVENT};                                // move/split
 
@@ -178,8 +180,9 @@ class UpdateKokkos : public Update {
   KOKKOS_INLINE_FUNCTION
   void operator()(TagUpdateMoveCollide<SC,DIM,REACT,ATOMIC_REDUCTION>, const int&) const;
 
-  // move one particle.  islot >= 0 resumes the move of the particle in that
-  //   slot of the deferred list (SURF_FULL) or of the event list (lean kernels)
+  // move one particle.  islot is the particle's slot in the deferred list
+  //   (SURF_RESUME) or, if >= 0, in the event list (lean kernels), whose
+  //   move is resumed.  The other kernels do not read it
 
   template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION
@@ -232,7 +235,7 @@ class UpdateKokkos : public Update {
   // tally one surf collision in the active surf computes
 
   template<int ATOMIC_REDUCTION>
-  KOKKOS_INLINE_FUNCTION
+  KOKKOS_FORCEINLINE_FUNCTION
   void surf_tallies(const double dtremain, const int isurf, const int icell,
                     const int reaction, Particle::OnePart *iorig,
                     Particle::OnePart *ipart, Particle::OnePart *jpart) const;
