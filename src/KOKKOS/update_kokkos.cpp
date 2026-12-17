@@ -2676,7 +2676,11 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
       Particle::OnePart* ipart = &particle_i;
       lo = d_cells[icell].lo;
       hi = d_cells[icell].hi;
-      if (domain_kk_copy.obj.bflag[outface] == SURFACE) {
+      // a lean kernel deferred the particle before it got here if the face
+      //   is treated as a surface, so keep the surf collide models out of it
+
+      if (SURF < SURF_DEFER_HIT &&
+          domain_kk_copy.obj.bflag[outface] == SURFACE) {
         // treat global boundary as a surface
         // particle velocity is changed by surface collision model
         // dtremain may be changed by collision model
