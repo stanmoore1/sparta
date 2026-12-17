@@ -69,6 +69,7 @@ class FixEmitSurf : public FixEmit {
   int imix,groupbit,normalflag,subsonic,subsonic_style,subsonic_warning;
   int npertask,nthresh,twopass,max_npoint;
   double psubsonic,tsubsonic,nsubsonic;
+  double *vscale_sub;    // per-species vscale at Tsub, only for subsonic_style PTBOTH
   double tprefactor,soundspeed_mixture;
 
   // mass-flow inlet (mflow keyword)

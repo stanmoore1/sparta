@@ -215,7 +215,8 @@ void FixEmitSurfKokkos::init()
   auto h_fraction = k_fraction.view_host();
 
   for (int isp = 0; isp < nspecies; ++isp) {
-    h_vscale_mix(isp) = particle->mixture[imix]->vscale[isp];
+    h_vscale_mix(isp) = (subsonic_style == PTBOTH) ? vscale_sub[isp] :
+      particle->mixture[imix]->vscale[isp];
 
     if (!(fractions_custom_flag && !perspecies))
       h_cummulative_mix(isp) = particle->mixture[imix]->cummulative[isp];

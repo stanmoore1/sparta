@@ -76,6 +76,7 @@ FixEmitSurf::FixEmitSurf(SPARTA *sparta, int narg, char **arg) :
   nmodekeyword = 0;
   twopass = 0;
   max_npoint = 0;
+  vscale_sub = NULL;
 
   nrho_custom_flag = temp_custom_flag = vstream_custom_flag =
     speed_custom_flag = fractions_custom_flag = 0;
@@ -153,6 +154,7 @@ FixEmitSurf::~FixEmitSurf()
   if (copymode) return;
 
   delete [] npstr;
+  delete [] vscale_sub;
 
   delete [] nrho_custom_id;
   delete [] temp_custom_id;
@@ -195,6 +197,20 @@ void FixEmitSurf::init()
   nspecies = particle->mixture[imix]->nspecies;
   fraction = particle->mixture[imix]->fraction;
   cummulative = particle->mixture[imix]->cummulative;
+
+  // PTBOTH subsonic: inserted particle velocities are sampled at Tsub
+  //   not at the mixture temperature
+
+  delete [] vscale_sub;
+  vscale_sub = NULL;
+  if (subsonic_style == PTBOTH) {
+    vscale_sub = new double[nspecies];
+    for (int m = 0; m < nspecies; m++) {
+      int ispecies = particle->mixture[imix]->species[m];
+      vscale_sub[m] = sqrt(2.0 * update->boltz * tsubsonic /
+                           particle->species[ispecies].mass);
+    }
+  }
 
   // subsonic prefactor
 
@@ -806,6 +822,7 @@ void FixEmitSurf::perform_task_onepass()
 
     if (subsonic_style == PONLY || subsonic_style == MFLOW || temp_custom_flag)
       vscale = tasks[i].vscale;
+    else if (subsonic_style == PTBOTH) vscale = vscale_sub;
     else vscale = particle->mixture[imix]->vscale;
     if (normalflag) indot = magvstream;
     else indot = vstream[0]*normal[0] + vstream[1]*normal[1] + vstream[2]*normal[2];
@@ -1132,6 +1149,7 @@ void FixEmitSurf::perform_task_twopass()
 
     if (subsonic_style == PONLY || subsonic_style == MFLOW || temp_custom_flag)
       vscale = tasks[i].vscale;
+    else if (subsonic_style == PTBOTH) vscale = vscale_sub;
     else vscale = particle->mixture[imix]->vscale;
     if (normalflag) indot = magvstream;
     else indot = vstream[0]*normal[0] + vstream[1]*normal[1] + vstream[2]*normal[2];
