@@ -1230,15 +1230,18 @@ void FixEmitSurfKokkos::operator()(TagFixEmitSurf_subsonic_grid, const int &i) c
     } else temp_thermal_cell = temp_thermal_mix;
 
     const double press_cell = nrho_cell * boltz * temp_thermal_cell;
+    const double mass_cell = np ? masstot / np : avemass_mixture;
     double soundspeed_cell;
     if (np && temp_thermal_cell > 0.0) {
-      const double mass_cell = masstot / np;
       const double gamma_cell = gamma / np;
       soundspeed_cell = sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
     } else soundspeed_cell = soundspeed_mixture;
 
+    // characteristic relation drho = dp/c^2 is a mass density,
+    //   divide by mass to get a number density
+
     d_tasks(i).nrho = nrho_cell +
-      (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell);
+      (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell*mass_cell);
     temp_thermal_cell = psubsonic / (boltz * d_tasks(i).nrho);
     if (!subsonic_warning && temp_thermal_cell > TEMPLIMIT)
       Kokkos::atomic_max(&d_tempmax(),temp_thermal_cell);

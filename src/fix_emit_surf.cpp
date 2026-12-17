@@ -216,7 +216,8 @@ void FixEmitSurf::init()
                             particle->mixture[imix]->temp_thermal / avemass);
 
   // mean mass of an inserted particle when the species is drawn from the
-  // mixture fractions, i.e. for perspecies no; used by mflow_grid()
+  // mixture fractions, i.e. for perspecies no; used by mflow_grid(),
+  // and by subsonic_grid() as the mean particle mass of an empty cell
 
   avemass_mixture = avemass;
 
@@ -1569,14 +1570,17 @@ void FixEmitSurf::subsonic_grid()
         if (ke <= 1.0e-10 * mv[3]/np) temp_thermal_cell = 0.0;
       } else temp_thermal_cell = particle->mixture[imix]->temp_thermal;
       press_cell = nrho_cell * boltz * temp_thermal_cell;
+      mass_cell = np ? masstot / np : avemass_mixture;
       if (np && temp_thermal_cell > 0.0) {
-        mass_cell = masstot / np;
         gamma_cell = gamma / np;
         soundspeed_cell = sqrt(gamma_cell*boltz*temp_thermal_cell / mass_cell);
       } else soundspeed_cell = soundspeed_mixture;
 
+      // characteristic relation drho = dp/c^2 is a mass density,
+      //   divide by mass to get a number density
+
       tasks[i].nrho = nrho_cell +
-        (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell);
+        (psubsonic - press_cell) / (soundspeed_cell*soundspeed_cell*mass_cell);
       temp_thermal_cell = psubsonic / (boltz * tasks[i].nrho);
       if (temp_thermal_cell > TEMPLIMIT) {
         temp_exceed_flag = 1;
