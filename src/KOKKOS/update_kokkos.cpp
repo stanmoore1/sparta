@@ -962,7 +962,7 @@ template < int DIM, int SURF, int REACT, int OPT > void UpdateKokkos::move()
           Kokkos::deep_copy(move_space,h_lean_reduce,d_lean_reduce);
           lean_count = 1;
 
-          launch_move<TagUpdateMoveDeferred,DIM,SURF_FULL,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
+          launch_move<TagUpdateMoveDeferred,DIM,SURF_RESUME,REACT,OPT>(move_space,0,concurrency,d_move_reduce);
         }
       } else {
 
@@ -1556,7 +1556,7 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
   // let pflag = PEXIT persist to check during axisymmetric cell crossing
 
   if (DIM < 3) xnew[2] = 0.0;
-  if (islot >= 0) {
+  if (SURF == SURF_RESUME) {
 
     // resume a deferred move exactly where the lean kernel left it
 
@@ -1772,7 +1772,7 @@ void UpdateKokkos::moveOne(const int &i, UPDATE_REDUCE &reduce, const int islot)
 
   // the lean kernel already counted a resumed particle in this cell
 
-  if (islot < 0) {
+  if (SURF != SURF_RESUME) {
     if (ATOMIC_REDUCTION == 1)
       Kokkos::atomic_inc(&d_ntouch_one());
     else if (ATOMIC_REDUCTION == 0)

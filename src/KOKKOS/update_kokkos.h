@@ -98,11 +98,13 @@ struct TagUpdateMoveFirstPass{};
 //   into it.  the lean variants are first kernels of a split move (package
 //   kokkos move/split), which defer a particle to the full kernel:
 //   SURF_FULL       = everything, defers nothing
+//   SURF_RESUME     = SURF_FULL that resumes the particles a lean kernel
+//                     deferred, so that SURF_FULL itself has no code for it
 //   SURF_DEFER_HIT  = defers at a surf hit: no collide, react or tally code
 //   SURF_DEFER_CELL = defers in any cell with surfs: also no line/tri
 //                     intersection code
 
-enum{SURF_NONE,SURF_FULL,SURF_DEFER_HIT,SURF_DEFER_CELL};
+enum{SURF_NONE,SURF_FULL,SURF_RESUME,SURF_DEFER_HIT,SURF_DEFER_CELL};
 enum{SPLIT_AUTO,SPLIT_NO,SPLIT_INSIDE,SPLIT_HIT,SPLIT_CELL,SPLIT_INSIDE_HIT};  // move/split
 
 template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
@@ -149,7 +151,8 @@ class UpdateKokkos : public Update {
   void operator()(TagUpdateMoveDeferred<DIM,SURF,REACT,OPT,ATOMIC_REDUCTION>,
                   const int&, UPDATE_REDUCE&) const;
 
-  // move one particle.  islot >= 0 resumes the deferred move in that slot
+  // move one particle.  islot is the particle's slot in the deferred list,
+  //   which only the SURF_RESUME kernel reads
 
   template<int DIM, int SURF, int REACT, int OPT, int ATOMIC_REDUCTION>
   KOKKOS_INLINE_FUNCTION

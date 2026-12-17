@@ -40,8 +40,9 @@ All in `src/KOKKOS/update_kokkos.{h,cpp}`.
   short blocks in `moveOne` for this; search for `lean kernel`.
 - **Deferral is exact.** `defer_move()` saves a particle at the start of an
   advection loop iteration: `icell` and `dtremain` in the particle, `xnew`,
-  `pflag` and `exclude` in `d_defer_state`. The full kernel resumes with
-  `islot >= 0` and repeats that iteration. `xnew` is saved, not recomputed,
+  `pflag` and `exclude` in `d_defer_state`. A separate build of the full
+  kernel, `SURF_RESUME`, resumes it and repeats that iteration, so the
+  single kernel (`SURF_FULL`) has no resume code. `xnew` is saved, not recomputed,
   so this is also correct with a field.
 - **No host waits.** As in PR 683, a kernel that follows a list runs
   `concurrency()` threads, each looping over the device-side count with
@@ -90,8 +91,11 @@ OpenMP build, gcc 13, 1 thread, 4 threads, and 4 MPI ranks.
 
 ## CPU cost
 
-The single kernel stays the CPU default, so CPUs are unaffected unless a
-mode is asked for. Forced on, 1 thread, the lean modes were within about
+The single kernel stays the CPU default. Against an unmodified
+`kk_pr683_update4` build, the default path executes the same number of
+instructions in the move kernel to within 0.4% (valgrind, sphere case), and
+`Move` times on sphere, free and collide differ by less than the run-to-run
+noise of the test machine (about 5%). Forced on, 1 thread, the lean modes were within about
 10% of `no` either way on the examples above (40K-70K particles, 1000
 steps, a shared 4-core machine: treat as noise-level). `inside` and
 `inside/hit` are much slower on threads when most particles leave their
