@@ -26,14 +26,14 @@ boundary            s p p
 create_box          0 1 0 0.1 0 0.1
 Created orthogonal box = (0 0 0) to (1 0.1 0.1)
 create_grid         10 1 1
-WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/trees/rebless725/src/grid.cpp:498)
+WARNING: Could not acquire nearby ghost cells b/c grid partition is not clumped (/tmp/claude-0/-home-user-sparta/f36ba239-16d6-5038-863f-855dbb5ff738/scratchpad/trees/rbps/src/grid.cpp:498)
 Created 10 child grid cells
-  CPU time = 0.000807992 secs
-  create/ghost percent = 94.9315 5.06849
+  CPU time = 0.00210331 secs
+  create/ghost percent = 96.8479 3.15213
 balance_grid        rcb cell
 Balance grid migrated 7 cells
-  CPU time = 0.000966603 secs
-  reassign/sort/migrate/ghost percent = 35.9614 26.9248 4.28076 32.833
+  CPU time = 0.000814244 secs
+  reassign/sort/migrate/ghost percent = 82.1515 0.203993 5.97106 11.6734
 
 global              nrho 1e10 fnum 5e3
 
@@ -48,7 +48,7 @@ bound_modify        xlo xhi react ads
 
 create_particles    air n 20000
 Created 20000 particles
-  CPU time = 0.00220394 secs
+  CPU time = 0.00174747 secs
 
 timestep            6.0e-4
 
@@ -75,59 +75,59 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 3.07629 3.07629 3.07629
 Step CPU Np f_a[1] f_a[2] 
        0            0    20000            0            0 
-    2000    3.7895138    10261     1930.437    10227.924 
-    4000    6.7784497    10155    1931.4155    10204.994 
-Loop time of 6.77856 on 4 procs for 4000 steps with 10155 particles
-Performance: 590.095 timesteps/s, 5.992 Mparticle-step/s
+    2000     4.134952     9856    1844.2415    9776.5765 
+    4000    7.7723226     9784     1845.236    9747.2305 
+Loop time of 7.77236 on 4 procs for 4000 steps with 9784 particles
+Performance: 514.644 timesteps/s, 5.035 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 2.039      | 2.7291     | 3.4512     |  40.2 | 40.26
+Move    | 2.2358     | 2.8003     | 3.3477     |  30.9 | 36.03
 Coll    | 0          | 0          | 0          |   0.0 |  0.00
 Sort    | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 0.40025    | 0.43499    | 0.46935    |   4.6 |  6.42
-Modify  | 2.291      | 2.2917     | 2.2923     |   0.0 | 33.81
-Output  | 2.797e-05  | 7.6483e-05 | 0.00022126 |   0.0 |  0.00
-MPI Sync| 0.6245     | 1.3213     | 1.9776     |  55.3 | 19.49
-Other   |            | 0.001442   |            |       |  0.02
+Comm    | 0.4273     | 0.48163    | 0.53313    |   6.7 |  6.20
+Modify  | 2.9665     | 2.9677     | 2.9691     |   0.1 | 38.18
+Output  | 2.6859e-05 | 5.6984e-05 | 0.00014467 |   0.0 |  0.00
+MPI Sync| 1.0112     | 1.5209     | 2.0455     |  38.3 | 19.57
+Other   |            | 0.001738   |            |       |  0.02
 
-Particle moves    = 33397444 (33.4M)
-Cells touched     = 265157231 (265M)
-Particle comms    = 23155788 (23.2M)
+Particle moves    = 31913829 (31.9M)
+Cells touched     = 253340030 (253M)
+Particle comms    = 22121093 (22.1M)
 Boundary collides = 0 (0K)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
-Surf reactions    = 7723705 (7.72M)
+Surf reactions    = 7378955 (7.38M)
 Collide attempts  = 0 (0K)
 Collide occurs    = 0 (0K)
 Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 1.23173e+06
-Particle-moves/step: 8349.36
-Cell-touches/particle/step: 7.93945
+Particle-moves/CPUsec/proc: 1.02652e+06
+Particle-moves/step: 7978.46
+Cell-touches/particle/step: 7.93825
 Particle comm iterations/step: 4
-Particle fraction communicated: 0.69334
+Particle fraction communicated: 0.693151
 Particle fraction colliding with boundary: 0
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
-Surf-reactions/particle/step: 0.231266
+Surf-reactions/particle/step: 0.231215
 Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
 Surface reaction tallies:
   id ads style adsorb #-of-reactions 2
-    reaction all: 1.54376e+07
-    reaction O(g) --> O(s): 7.7237e+06
-    reaction O(s) --> O(g): 7.71386e+06
+    reaction all: 1.47477e+07
+    reaction O(g) --> O(s): 7.37896e+06
+    reaction O(s) --> O(g): 7.36874e+06
 
-Particles: 2538.75 ave 3178 max 1832 min
-Histogram: 1 1 0 0 0 0 0 0 0 2
+Particles: 2446 ave 3088 max 1830 min
+Histogram: 2 0 0 0 0 0 0 0 0 2
 Cells:      2.5 ave 3 max 2 min
 Histogram: 2 0 0 0 0 0 0 0 0 2
 GhostCell: 1.5 ave 2 max 1 min
@@ -141,4 +141,4 @@ variable            H equal f_a[1]
 variable            N equal f_a[2]
 variable            bias equal (v_N-v_H*v_ET)/v_H
 print               "E[T]/dt = ${ET}, H = ${H}, N = ${N}, bias b = ${bias}"
-E[T]/dt = 5.28359300329716, H = 1931.4155, N = 10204.9935, bias b = 9.32361474343702e-05
+E[T]/dt = 5.28359300329716, H = 1845.236, N = 9747.2305, bias b = -0.00121692782497085

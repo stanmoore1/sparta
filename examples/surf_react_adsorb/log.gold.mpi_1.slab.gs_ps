@@ -27,12 +27,12 @@ create_box          0 1 0 0.1 0 0.1
 Created orthogonal box = (0 0 0) to (1 0.1 0.1)
 create_grid         10 1 1
 Created 10 child grid cells
-  CPU time = 0.000935022 secs
-  create/ghost percent = 97.4665 2.53352
+  CPU time = 0.00105986 secs
+  create/ghost percent = 93.5623 6.43765
 balance_grid        rcb cell
 Balance grid migrated 0 cells
-  CPU time = 9.8716e-05 secs
-  reassign/sort/migrate/ghost percent = 78.0917 0.258317 16.6113 5.0387
+  CPU time = 0.000173383 secs
+  reassign/sort/migrate/ghost percent = 83.676 0.190907 12.4141 3.71893
 
 global              nrho 1e10 fnum 5e3
 
@@ -47,7 +47,7 @@ bound_modify        xlo xhi react ads
 
 create_particles    air n 20000
 Created 20000 particles
-  CPU time = 0.00377332 secs
+  CPU time = 0.00561875 secs
 
 timestep            6.0e-4
 
@@ -74,58 +74,58 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 4.63879 4.63879 4.63879
 Step CPU Np f_a[1] f_a[2] 
        0            0    20000            0            0 
-    2000    5.4226296    10089     1931.556    10227.667 
-    4000    10.915532    10155     1932.269     10208.31 
-Loop time of 10.9156 on 1 procs for 4000 steps with 10155 particles
-Performance: 366.447 timesteps/s, 3.721 Mparticle-step/s
+    2000    7.5069858     9835    1845.0245    9774.8625 
+    4000    14.607526     9771     1845.719     9748.557 
+Loop time of 14.6081 on 1 procs for 4000 steps with 9771 particles
+Performance: 273.821 timesteps/s, 2.676 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 9.1456     | 9.1456     | 9.1456     |   0.0 | 83.78
+Move    | 11.544     | 11.544     | 11.544     |   0.0 | 79.02
 Coll    | 0          | 0          | 0          |   0.0 |  0.00
 Sort    | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 0.071708   | 0.071708   | 0.071708   |   0.0 |  0.66
-Modify  | 1.6901     | 1.6901     | 1.6901     |   0.0 | 15.48
-Output  | 0.00016361 | 0.00016361 | 0.00016361 |   0.0 |  0.00
-MPI Sync| 0.0020054  | 0.0020054  | 0.0020054  |   0.0 |  0.02
-Other   |            | 0.006023   |            |       |  0.06
+Comm    | 0.11653    | 0.11653    | 0.11653    |   0.0 |  0.80
+Modify  | 2.9413     | 2.9413     | 2.9413     |   0.0 | 20.13
+Output  | 0.00060513 | 0.00060513 | 0.00060513 |   0.0 |  0.00
+MPI Sync| 0.0033765  | 0.0033765  | 0.0033765  |   0.0 |  0.02
+Other   |            | 0.002621   |            |       |  0.02
 
-Particle moves    = 40881800 (40.9M)
-Cells touched     = 265181426 (265M)
+Particle moves    = 39057068 (39.1M)
+Cells touched     = 253333111 (253M)
 Particle comms    = 0 (0K)
 Boundary collides = 0 (0K)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
-Surf reactions    = 7727650 (7.73M)
+Surf reactions    = 7381487 (7.38M)
 Collide attempts  = 0 (0K)
 Collide occurs    = 0 (0K)
 Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 3.74525e+06
-Particle-moves/step: 10220.5
-Cell-touches/particle/step: 6.48654
+Particle-moves/CPUsec/proc: 2.67366e+06
+Particle-moves/step: 9764.27
+Cell-touches/particle/step: 6.48623
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
 Particle fraction colliding with boundary: 0
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
-Surf-reactions/particle/step: 0.189024
+Surf-reactions/particle/step: 0.188992
 Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
 Surface reaction tallies:
   id ads style adsorb #-of-reactions 2
-    reaction all: 1.54455e+07
-    reaction O(g) --> O(s): 7.72765e+06
-    reaction O(s) --> O(g): 7.7178e+06
+    reaction all: 1.47527e+07
+    reaction O(g) --> O(s): 7.38149e+06
+    reaction O(s) --> O(g): 7.37126e+06
 
-Particles: 10155 ave 10155 max 10155 min
+Particles: 9771 ave 9771 max 9771 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Cells:      10 ave 10 max 10 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
@@ -140,4 +140,4 @@ variable            H equal f_a[1]
 variable            N equal f_a[2]
 variable            bias equal (v_N-v_H*v_ET)/v_H
 print               "E[T]/dt = ${ET}, H = ${H}, N = ${N}, bias b = ${bias}"
-E[T]/dt = 5.28359300329716, H = 1932.269, N = 10208.3105, bias b = -0.00052397926375702
+E[T]/dt = 5.28359300329716, H = 1845.719, N = 9748.557, bias b = -0.00188056494657604
