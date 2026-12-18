@@ -233,7 +233,16 @@ class SurfCollideDiffuseKokkos : public SurfCollideDiffuse {
       int j_orig = j;
       fix_ambi_kk_copy.obj.surf_react_kokkos(&iorig,i,j);
       if (jp && j < 0) {
-        d_particles[j_orig].flag = PDISCARD;
+        // without atomics the electron just created is the last particle:
+        //   drop it as the host does (nlocal--), so the particle order, and
+        //   the results of an exact build, match the host; with atomics
+        //   another thread may have added a particle since, so flag it,
+        //   and migration deletes it
+        if (ATOMIC_REDUCTION == 0 && j_orig == d_nlocal()-1) {
+          if (ambi_flag) fix_ambi_kk_copy.obj.zero_slot(j_orig);
+          if (vibmode_flag) fix_vibmode_kk_copy.obj.zero_slot(j_orig);
+          d_nlocal()--;
+        } else d_particles[j_orig].flag = PDISCARD;
         jp = NULL;
       }
     }

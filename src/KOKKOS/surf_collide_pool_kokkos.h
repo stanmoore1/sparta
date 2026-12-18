@@ -242,8 +242,10 @@ class SurfCollidePoolKokkos {
     t1[0] = norm[1]*a[2] - norm[2]*a[1];
     t1[1] = norm[2]*a[0] - norm[0]*a[2];
     t1[2] = norm[0]*a[1] - norm[1]*a[0];
-    double len = sqrt(t1[0]*t1[0] + t1[1]*t1[1] + t1[2]*t1[2]);
-    for (int k = 0; k < 3; k++) t1[k] /= len;
+    // normalize as MathExtra::norm3() on the host, by 1/len, not by
+    //   dividing: the exact build must reproduce the host bit for bit
+    double scale = 1.0/sqrt(t1[0]*t1[0] + t1[1]*t1[1] + t1[2]*t1[2]);
+    for (int k = 0; k < 3; k++) t1[k] *= scale;
     t2[0] = norm[1]*t1[2] - norm[2]*t1[1];
     t2[1] = norm[2]*t1[0] - norm[0]*t1[2];
     t2[2] = norm[0]*t1[1] - norm[1]*t1[0];
