@@ -80,8 +80,11 @@ class SurfCollide : protected Pointers {
                      const double *, int, int, int);
 
   void pool_init();
-  double pool_energy(Particle::OnePart *, int, const double *);
+  double pool_energy(Particle::OnePart *, int, const double *,
+                     double * = NULL);
   int pool_needed(Particle::OnePart *, Particle::OnePart *, int);
+  double pool_total(double, double, int, Particle::OnePart *,
+                    Particle::OnePart *);
   void pool_reshare(double, Particle::OnePart *, Particle::OnePart *,
                     const double *, const double *, const double *,
                     class RanKnuth *);

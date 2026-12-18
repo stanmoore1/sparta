@@ -385,12 +385,14 @@ void SurfCollide::pool_init()
 ------------------------------------------------------------------------- */
 
 double SurfCollide::pool_energy(Particle::OnePart *p, int i,
-                                const double *vframe)
+                                const double *vframe, double *etrans)
 {
   double vrel[3];
   for (int k = 0; k < 3; k++) vrel[k] = p->v[k] - (vframe ? vframe[k] : 0.0);
-  double e = 0.5 * particle->species[p->ispecies].mass *
-    MathExtra::lensq3(vrel) + p->erot + p->evib;
+  double et = 0.5 * particle->species[p->ispecies].mass *
+    MathExtra::lensq3(vrel);
+  if (etrans) *etrans = et;
+  double e = et + p->erot + p->evib;
 
   if (index_ionambi >= 0 && particle->eivec[particle->ewhich[index_ionambi]][i]) {
     double *ve = particle->edarray[particle->ewhich[index_velambi]][i];
@@ -399,6 +401,28 @@ double SurfCollide::pool_energy(Particle::OnePart *p, int i,
   }
 
   return e;
+}
+
+/* ----------------------------------------------------------------------
+   energy to share over products IP and JP (NULL = none) of a reaction of
+     a particle of species isp_in with energy EPOOL, ETRANS of it its
+     translational energy (pool_energy())
+   if the products' mass differs from the incident mass, ETRANS scales
+     with it, as if the products kept the incident velocity: an exchange
+     A -> A2, which stands for A + A -> A2 together with A -> NULL at the
+     same probability, then conserves energy on average, as it does
+     without sharing; a reaction that conserves mass is not changed
+   masses are those of the heavy particles, an ambipolar electron is
+     counted with the energy of its ion, not with its mass
+------------------------------------------------------------------------- */
+
+double SurfCollide::pool_total(double epool, double etrans, int isp_in,
+                               Particle::OnePart *ip, Particle::OnePart *jp)
+{
+  Particle::Species *species = particle->species;
+  double mout = species[ip->ispecies].mass;
+  if (jp) mout += species[jp->ispecies].mass;
+  return epool + (mout/species[isp_in].mass - 1.0) * etrans;
 }
 
 /* ----------------------------------------------------------------------

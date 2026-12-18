@@ -134,12 +134,13 @@ class SurfCollideSpecularKokkos : public SurfCollideSpecular {
     //   (surf_collide_diffuse.cpp:146 "if (isr >= 0)").  Without it,
     //   KK_SR_TYPE(-1) reads out of bounds and dispatches on garbage
 
-    // isp_in,epool = species and energy of the incoming particle
+    // isp_in,epool,etrans = species, energy and translational energy of the
+    //   incoming particle
 
     int sr_type = -1;
     int m = -1;
     int isp_in = -1;
-    double epool = 0.0;
+    double epool = 0.0, etrans = 0.0;
 
     if (REACT && isr >= 0) {
       if (ambi_flag || vibmode_flag) memcpy(&iorig,ip,sizeof(Particle::OnePart));
@@ -147,7 +148,8 @@ class SurfCollideSpecularKokkos : public SurfCollideSpecular {
       sr_type = KK_SR_TYPE(isr);
       m = KK_SR_MAP(isr);
       isp_in = ip->ispecies;
-      epool = pool.energy(ip,ip - d_particles.data(),NULL,fix_ambi_kk_copy.obj);
+      epool = pool.energy(ip,ip - d_particles.data(),NULL,fix_ambi_kk_copy.obj,
+                          &etrans);
 
       if (sr_type == 0) {
         reaction = KK_SR_GLOBAL(m).
@@ -266,7 +268,8 @@ class SurfCollideSpecularKokkos : public SurfCollideSpecular {
       double len = sqrt(dir[0]*dir[0] + dir[1]*dir[1] + dir[2]*dir[2]);
       if (len > 0.0) for (int k = 0; k < 3; k++) dir[k] /= len;
       auto rand_gen = KK_SR_PROB(m).rng_get();
-      pool.reshare(epool,ip,ip - d_particles.data(),
+      double eshare = pool.total(epool,etrans,isp_in,ip,jp);
+      pool.reshare(eshare,ip,ip - d_particles.data(),
                    jp,jp ? jp - d_particles.data() : -1,norm,
                    len > 0.0 ? dir : NULL,NULL,rand_gen,
                    fix_ambi_kk_copy.obj,fix_vibmode_kk_copy.obj);
