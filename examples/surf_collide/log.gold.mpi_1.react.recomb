@@ -1,0 +1,130 @@
+SPARTA (27 Aug 2026)
+Running on 1 MPI task(s)
+################################################################################
+# O + O --> O2 on adiabatic and specular walls
+#
+# A closed box of O at 3000 K, dilute enough that the gas does not collide.
+# Every O atom that strikes a wall reacts: half become O2, half vanish
+# (air.surf.recomb).  O2 has twice the mass of O, and the energy it shares
+# over translation, rotation and vibration is the incident translational
+# energy scaled by that ratio, so on average the O2 carries the energy of
+# both O atoms: etot stays within its statistical scatter as the O atoms
+# are used up, and O2 leaves with rotational and vibrational energy.
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed                12345
+dimension           3
+global              gridcut 0.0 comm/sort yes
+boundary            s s s
+create_box          0 0.001 0 0.001 0 0.001
+Created orthogonal box = (0 0 0) to (0.001 0.001 0.001)
+create_grid         4 4 4
+Created 64 child grid cells
+  CPU time = 0.000651156 secs
+  create/ghost percent = 95.5601 4.43995
+balance_grid        rcb cell
+Balance grid migrated 0 cells
+  CPU time = 7.9352e-05 secs
+  reassign/sort/migrate/ghost percent = 69.5005 0.321353 20.0625 10.1157
+
+species             air.species O O2
+mixture             gas O vstream 0.0 0.0 0.0 temp 3000.0
+global              nrho 1.0e12 fnum 1.0e-1
+
+collide             vss all air.vss
+collide_modify      vibrate smooth
+
+surf_collide        adia adiabatic
+surf_collide        spec specular
+surf_react          wall prob air.surf.recomb
+bound_modify        xlo xhi collide adia react wall
+bound_modify        ylo yhi zlo zhi collide spec react wall
+
+create_particles    gas n 10000 twopass
+Created 10000 particles
+  CPU time = 0.00243777 secs
+
+compute             n count O O2
+compute             e reduce sum ke erot evib
+variable            etot equal c_e[1]+c_e[2]+c_e[3]
+
+stats               50
+stats_style         step np nscoll nsreact c_n[*] c_e[*] v_etot
+timestep            1.0e-8
+run                 300
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 1.5625 1.5625 1.5625
+  grid      (ave,min,max) = 1.51379 1.51379 1.51379
+  surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0 0 0
+  total     (ave,min,max) = 3.07629 3.07629 3.07629
+Step Np Nscoll Nsreact c_n[1] c_n[2] c_e[1] c_e[2] c_e[3] v_etot 
+       0    10000        0        0        10000            0 6.2220142e-16            0            0 6.2220142e-16 
+      50     5746        0       82         1480         4266 3.2151015e-16 1.5129742e-16 1.5161829e-16 6.2442586e-16 
+     100     5135        0        8          256         4879 3.0745142e-16 1.5821821e-16 1.5812618e-16 6.2379581e-16 
+     150     5044        0        1           80         4964 3.0679913e-16 1.5856841e-16 1.5844998e-16 6.2381753e-16 
+     200     5024        0        1           43         4981 3.0672635e-16 1.5859228e-16 1.5849682e-16 6.2381545e-16 
+     250     5015        0        0           23         4992 3.0670432e-16 1.5860044e-16 1.5851461e-16 6.2381937e-16 
+     300     5010        0        0           14         4996 3.0669963e-16 1.586034e-16 1.5851704e-16 6.2382008e-16 
+Loop time of 0.0233284 on 1 procs for 300 steps with 5010 particles
+Performance: 12859.879 timesteps/s, 64.428 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 0.015872   | 0.015872   | 0.015872   |   0.0 | 68.04
+Coll    | 0.0048978  | 0.0048978  | 0.0048978  |   0.0 | 20.99
+Sort    | 0.0019447  | 0.0019447  | 0.0019447  |   0.0 |  8.34
+Comm    | 8.0575e-05 | 8.0575e-05 | 8.0575e-05 |   0.0 |  0.35
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0.00045021 | 0.00045021 | 0.00045021 |   0.0 |  1.93
+MPI Sync| 4.6668e-05 | 4.6668e-05 | 4.6668e-05 |   0.0 |  0.20
+Other   |            | 3.678e-05  |            |       |  0.16
+
+Particle moves    = 1645092 (1.65M)
+Cells touched     = 1750420 (1.75M)
+Particle comms    = 0 (0K)
+Boundary collides = 31657 (31.7K)
+Boundary exits    = 0 (0K)
+SurfColl checks   = 0 (0K)
+SurfColl occurs   = 0 (0K)
+Surf reactions    = 9986 (9.99K)
+Collide attempts  = 0 (0K)
+Collide occurs    = 0 (0K)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 7.05189e+07
+Particle-moves/step: 5483.64
+Cell-touches/particle/step: 1.06403
+Particle comm iterations/step: 1
+Particle fraction communicated: 0
+Particle fraction colliding with boundary: 0.0192433
+Particle fraction exiting boundary: 0
+Surface-checks/particle/step: 0
+Surface-collisions/particle/step: 0
+Surf-reactions/particle/step: 0.00607018
+Collision-attempts/particle/step: 0
+Collisions/particle/step: 0
+Reactions/particle/step: 0
+
+Surface reaction tallies:
+  id wall style prob #-of-reactions 2
+    reaction all: 9986
+    reaction O --> O2: 4996
+    reaction O --> NULL: 4990
+
+Particles: 5010 ave 5010 max 5010 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Cells:      64 ave 64 max 64 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0

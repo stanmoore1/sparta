@@ -1,0 +1,48 @@
+################################################################################
+# O + O --> O2 on adiabatic and specular walls
+#
+# A closed box of O at 3000 K, dilute enough that the gas does not collide.
+# Every O atom that strikes a wall reacts: half become O2, half vanish
+# (air.surf.recomb).  O2 has twice the mass of O, and the energy it shares
+# over translation, rotation and vibration is the incident translational
+# energy scaled by that ratio, so on average the O2 carries the energy of
+# both O atoms: etot stays within its statistical scatter as the O atoms
+# are used up, and O2 leaves with rotational and vibrational energy.
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed                12345
+dimension           3
+global              gridcut 0.0 comm/sort yes
+boundary            s s s
+create_box          0 0.001 0 0.001 0 0.001
+create_grid         4 4 4
+balance_grid        rcb cell
+
+species             air.species O O2
+mixture             gas O vstream 0.0 0.0 0.0 temp 3000.0
+global              nrho 1.0e12 fnum 1.0e-1
+
+collide             vss all air.vss
+collide_modify      vibrate smooth
+
+surf_collide        adia adiabatic
+surf_collide        spec specular
+surf_react          wall prob air.surf.recomb
+bound_modify        xlo xhi collide adia react wall
+bound_modify        ylo yhi zlo zhi collide spec react wall
+
+create_particles    gas n 10000 twopass
+
+compute             n count O O2
+compute             e reduce sum ke erot evib
+variable            etot equal c_e[1]+c_e[2]+c_e[3]
+
+stats               50
+stats_style         step np nscoll nsreact c_n[*] c_e[*] v_etot
+timestep            1.0e-8
+run                 300

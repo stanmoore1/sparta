@@ -1,0 +1,10 @@
+# surface reactions that conserve mass, for in.react.piston
+
+N2 --> N + N
+D S 0.05 0.0
+
+N --> N+ + e
+D S 0.02 0.0
+
+N+ --> N
+E S 0.02 0.0

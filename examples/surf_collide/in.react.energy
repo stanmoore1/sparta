@@ -1,0 +1,58 @@
+################################################################################
+# surface reactions on adiabatic and specular walls conserve the gas energy
+#
+# A closed box of N2 and ambipolar N+ at 3000 K, dilute enough that the gas
+# does not collide.  The walls dissociate N2, ionize N into an ambipolar N+
+# and neutralize N+.  Adiabatic (xlo, xhi) and specular (other faces) walls
+# exchange no energy with the gas, so the products share the energy of the
+# incident particle, its ambipolar electron included: etot, the
+# translational, rotational and discrete vibrational energy plus that of the
+# ambipolar electrons, stays constant to roundoff, and the atoms carry no
+# rotational or vibrational energy (eatom stays 0).
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed                12345
+dimension           3
+global              gridcut 0.0 comm/sort yes
+boundary            s s s
+create_box          0 0.001 0 0.001 0 0.001
+create_grid         4 4 4
+balance_grid        rcb cell
+
+species             air.species N2 N N+ e
+mixture             gas N2 N+ vstream 0.0 0.0 0.0 temp 3000.0 trot 3000.0 tvib 3000.0
+mixture             gas N2 frac 0.8
+mixture             gas N+ frac 0.2
+mixture             atoms N N+
+global              nrho 1.0e12 fnum 1.0e-1
+
+collide             vss all air.vss
+collide_modify      vibrate discrete
+fix                 ambi ambipolar e N+
+
+surf_collide        adia adiabatic
+surf_collide        spec specular
+surf_react          wall prob air.surf.energy
+bound_modify        xlo xhi collide adia react wall
+bound_modify        ylo yhi zlo zhi collide spec react wall
+
+create_particles    gas n 10000 twopass
+
+variable            me equal 9.10938188e-31
+variable            eamb particle 0.5*${me}*p_ionambi*(p_velambi[1]^2+p_velambi[2]^2+p_velambi[3]^2)
+compute             n count N2 N N+
+compute             e reduce sum ke erot evib v_eamb
+compute             ea reduce sum erot evib subset atoms
+variable            etot equal c_e[1]+c_e[2]+c_e[3]+c_e[4]
+variable            eatom equal c_ea[1]+c_ea[2]
+
+stats               50
+stats_style         step np nscoll nsreact c_n[*] v_etot v_eatom
+stats_modify        format float %20.15g
+timestep            1.0e-8
+run                 300

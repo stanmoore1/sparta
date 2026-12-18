@@ -1,0 +1,137 @@
+SPARTA (27 Aug 2026)
+Running on 1 MPI task(s)
+################################################################################
+# surface reactions on a moving piston
+#
+# A closed box of N2 at 3000 K, dilute enough that the gas does not collide,
+# with a piston at xlo that recedes at 200 m/s; the other faces are specular.
+# All walls dissociate N2, ionize N into N+ and an electron, and neutralize
+# N+ (air.surf.piston).  The piston exchanges no energy with the gas in its own
+# frame: the products share the incident energy in that frame, leave along
+# the reflected direction, and each is moved for its own remaining time.
+# The atoms carry no rotational or vibrational energy (eatom stays 0).  The
+# receding piston slows the particles it reflects and deletes those that do
+# not return into the box within the step, so Np and etot fall.
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed                12345
+dimension           3
+global              gridcut 0.0 comm/sort yes
+boundary            s s s
+create_box          0 0.001 0 0.001 0 0.001
+Created orthogonal box = (0 0 0) to (0.001 0.001 0.001)
+create_grid         4 4 4
+Created 64 child grid cells
+  CPU time = 0.000858796 secs
+  create/ghost percent = 94.7286 5.27145
+balance_grid        rcb cell
+Balance grid migrated 0 cells
+  CPU time = 0.000189683 secs
+  reassign/sort/migrate/ghost percent = 84.0397 0.400668 10.72 4.83965
+
+species             air.species N2 N N+ e
+mixture             gas N2 vstream 0.0 0.0 0.0 temp 3000.0 trot 3000.0 tvib 3000.0
+mixture             atoms N N+
+global              nrho 1.0e12 fnum 1.0e-1
+
+collide             vss all air.vss
+collide_modify      vibrate discrete
+
+surf_collide        pist piston 200.0
+surf_collide        spec specular
+surf_react          wall prob air.surf.piston
+bound_modify        xlo collide pist react wall
+bound_modify        xhi ylo yhi zlo zhi collide spec react wall
+
+create_particles    gas n 10000 twopass
+Created 10000 particles
+  CPU time = 0.00198643 secs
+
+compute             n count N2 N N+ e
+compute             e reduce sum ke erot evib
+compute             ea reduce sum erot evib subset atoms
+variable            etot equal c_e[1]+c_e[2]+c_e[3]
+variable            eatom equal c_ea[1]+c_ea[2]
+
+stats               50
+stats_style         step np nscoll nsreact c_n[*] v_etot v_eatom
+stats_modify        format float %20.15g
+timestep            1.0e-8
+run                 300
+Memory usage per proc in Mbytes:
+  particles (ave,min,max) = 1.5625 1.5625 1.5625
+  grid      (ave,min,max) = 1.51379 1.51379 1.51379
+  surf      (ave,min,max) = 0 0 0
+  modify    (ave,min,max) = 0 0 0
+  total     (ave,min,max) = 3.07629 3.07629 3.07629
+Step Np Nscoll Nsreact c_n[1] c_n[2] c_n[3] c_n[4] v_etot v_eatom 
+       0    10000        0        0                10000                    0                    0                    0 1.25783918699415e-15                    0 
+      50     9658        0        9                 8671                  954                   16                   17 1.12448069980221e-15                    0 
+     100     9200        0        6                 7450                 1659                   45                   46 9.92205108839543e-16                    0 
+     150     8702        0        5                 6461                 2058                   92                   91 8.76122206288532e-16                    0 
+     200     8230        0        5                 5577                 2371                  136                  146 7.74864918237614e-16                    0 
+     250     7777        0        7                 4836                 2543                  192                  206 6.93631322426151e-16                    0 
+     300     7367        0        5                 4208                 2666                  245                  248 6.21983390607699e-16                    0 
+Loop time of 0.0515586 on 1 procs for 300 steps with 7367 particles
+Performance: 5818.623 timesteps/s, 42.866 Mparticle-step/s
+
+MPI task timing breakdown:
+Section |  min time  |  avg time  |  max time  |%varavg| %total
+---------------------------------------------------------------
+Move    | 0.039486   | 0.039486   | 0.039486   |   0.0 | 76.59
+Coll    | 0.0072827  | 0.0072827  | 0.0072827  |   0.0 | 14.13
+Sort    | 0.0034127  | 0.0034127  | 0.0034127  |   0.0 |  6.62
+Comm    | 9.4222e-05 | 9.4222e-05 | 9.4222e-05 |   0.0 |  0.18
+Modify  | 0          | 0          | 0          |   0.0 |  0.00
+Output  | 0.0011557  | 0.0011557  | 0.0011557  |   0.0 |  2.24
+MPI Sync| 7.9124e-05 | 7.9124e-05 | 7.9124e-05 |   0.0 |  0.15
+Other   |            | 4.794e-05  |            |       |  0.09
+
+Particle moves    = 2617426 (2.62M)
+Cells touched     = 3175794 (3.18M)
+Particle comms    = 0 (0K)
+Boundary collides = 182336 (0.182M)
+Boundary exits    = 0 (0K)
+SurfColl checks   = 0 (0K)
+SurfColl occurs   = 0 (0K)
+Surf reactions    = 2502 (2.5K)
+Collide attempts  = 0 (0K)
+Collide occurs    = 0 (0K)
+Reactions         = 0 (0K)
+Particles stuck   = 0
+Axisymm bad moves = 0
+
+Particle-moves/CPUsec/proc: 5.07661e+07
+Particle-moves/step: 8724.75
+Cell-touches/particle/step: 1.21333
+Particle comm iterations/step: 1
+Particle fraction communicated: 0
+Particle fraction colliding with boundary: 0.0696623
+Particle fraction exiting boundary: 0
+Surface-checks/particle/step: 0
+Surface-collisions/particle/step: 0
+Surf-reactions/particle/step: 0.000955901
+Collision-attempts/particle/step: 0
+Collisions/particle/step: 0
+Reactions/particle/step: 0
+
+Surface reaction tallies:
+  id wall style prob #-of-reactions 3
+    reaction all: 2502
+    reaction N2 --> N + N: 2154
+    reaction N --> N+ + e: 337
+    reaction N+ --> N: 11
+
+Particles: 7367 ave 7367 max 7367 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+Cells:      64 ave 64 max 64 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+GhostCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
+EmptyCell: 0 ave 0 max 0 min
+Histogram: 1 0 0 0 0 0 0 0 0 0
