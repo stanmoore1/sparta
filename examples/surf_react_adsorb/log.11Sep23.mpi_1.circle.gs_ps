@@ -19,12 +19,12 @@ create_box  	    0 10 0 10 -0.5 0.5
 Created orthogonal box = (0 0 -0.5) to (10 10 0.5)
 create_grid 	    20 20 1
 Created 400 child grid cells
-  CPU time = 0.00102493 secs
-  create/ghost percent = 89.0475 10.9525
+  CPU time = 0.000769846 secs
+  create/ghost percent = 89.8951 10.1049
 balance_grid        rcb cell
 Balance grid migrated 0 cells
-  CPU time = 0.000217009 secs
-  reassign/sort/migrate/ghost percent = 60.8155 1.47459 13.1045 24.6054
+  CPU time = 0.000144869 secs
+  reassign/sort/migrate/ghost percent = 61.8607 0.650243 13.3265 24.1625
 
 global		    	nrho 1.0 fnum 0.001
 
@@ -46,10 +46,10 @@ read_surf           data.circle
   264 88 48 = cells outside/inside/overlapping surfs
   48 = surf cells with 1,2,etc splits
   71.8 71.8 = cell-wise and global flow volume
-  CPU time = 0.000755276 secs
-  read/check/sort/surf2grid/ghost/inout/particle percent = 11.3488 21.5015 2.35636 53.2885 11.5048 8.159 0.0242296
-  surf2grid time = 0.000402475 secs
-  map/comm1/comm2/comm3/comm4/split percent = 35.3388 6.92465 12.0035 5.76458 23.2124 13.3663
+  CPU time = 0.000751969 secs
+  read/check/sort/surf2grid/ghost/inout/particle percent = 34.3086 11.7577 1.1543 46.0192 6.76025 6.18403 0.0232722
+  surf2grid time = 0.00034605 secs
+  map/comm1/comm2/comm3/comm4/split percent = 30.3754 5.57087 12.2971 3.12007 32.1428 12.8528
 
 surf_collide        1 cll 300.0 0.5 0.5 0.5 0.5
 
@@ -83,110 +83,110 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 1.51894 1.51894 1.51894
 Step CPU Np Natt Ncoll Nscoll Nscheck 
        0            0        0        0        0        0        0 
-      10   8.2284e-05        0        0        0        0        0 
-      20  0.000165253        0        0        0        0        0 
-      30  0.000243036        0        0        0        0        0 
-      40  0.000322523        0        0        0        0        0 
-      50  0.000402905        0        0        0        0        0 
-      60  0.000481221        0        0        0        0        0 
-      70   0.00058425        0        0        0        0        0 
-      80  0.000663786        0        0        0        0        0 
-      90   0.00075263        0        0        0        0        0 
-     100  0.004651491    10000        0        0        0        0 
-     110  0.006589418    10000        0        0        0        4 
-     120  0.008846169     9919        0        0       49      708 
-     130  0.011810047     9538        0        0       92     2275 
-     140  0.015086063     9259        0        0      102     3251 
-     150  0.018480468     9060        0        0       90     3344 
-     160  0.021599928     8789        0        0       64     2779 
-     170  0.024379288     8464        0        0       58     2229 
-     180  0.027025165     8045        0        0       37     1815 
-     190  0.029403155     7636        0        0       37     1590 
-     200  0.036544223    17208        0        0       34     1430 
-     210  0.040426162    16737        0        0       30     1266 
-     220  0.044431475    16166        0        0       70     1742 
-     230  0.049015629    15353        0        0       91     3029 
-     240  0.053757563    14619        0        0      122     3967 
-     250  0.058470392    13959        0        0      110     4133 
-     260  0.062842015    13342        0        0       86     3582 
-     270    0.0669177    12610        0        0       68     2879 
-     280  0.070593854    11989        0        0       52     2470 
-     290  0.073916814    11316        0        0       53     2240 
-     300  0.079987026    20540        0        0       47     1965 
-     310  0.084858729    19830        0        0       29     1795 
-     320  0.089718204    19036        0        0       87     2321 
-     330  0.094866119    17959        0        0      131     3626 
-     340    0.1004213    17055        0        0      132     4249 
-     350   0.10569547    16203        0        0      110     4109 
-     360    0.1105715    15399        0        0      104     3834 
-     370   0.11501458    14567        0        0       66     3431 
-     380   0.11915903    13789        0        0       74     2704 
-     390   0.12294453    12902        0        0       63     2429 
-     400   0.12935056    22054        0        0       47     2181 
-     410    0.1344732    21246        0        0       51     1987 
-     420   0.13957951    20415        0        0       79     2468 
-     430   0.14499764    19318        0        0      119     3718 
-     440   0.15076787    18291        0        0      139     4541 
-     450   0.15615038    17431        0        0      117     4477 
-     460   0.16129328    16636        0        0       73     4097 
-     470   0.16613755    15710        0        0       78     3476 
-     480   0.17047917    14832        0        0       60     2974 
-     490   0.17444894    13897        0        0       66     2630 
-     500   0.18113997    22973        0        0       59     2468 
-Loop time of 0.181167 on 1 procs for 500 steps with 22973 particles
-Performance: 2759.879 timesteps/s, 63.403 Mparticle-step/s
+      10    4.686e-05        0        0        0        0        0 
+      20   9.0337e-05        0        0        0        0        0 
+      30  0.000135783        0        0        0        0        0 
+      40  0.000190969        0        0        0        0        0 
+      50  0.000238513        0        0        0        0        0 
+      60  0.000285246        0        0        0        0        0 
+      70  0.000329828        0        0        0        0        0 
+      80  0.000393682        0        0        0        0        0 
+      90  0.000440818        0        0        0        0        0 
+     100   0.00322562    10000        0        0        0        0 
+     110  0.004489514    10000        0        0        0        4 
+     120  0.006096319     9923        0        0       49      725 
+     130  0.008231835     9538        0        0       92     2288 
+     140  0.010345195     9246        0        0      102     3124 
+     150  0.012335265     9010        0        0       90     3224 
+     160  0.014333965     8761        0        0       64     2805 
+     170  0.016100027     8441        0        0       58     2288 
+     180  0.017778188     8058        0        0       37     1890 
+     190  0.019297537     7631        0        0       36     1607 
+     200  0.024510598    17160        0        0       37     1376 
+     210  0.027368904    16684        0        0       27     1228 
+     220  0.029926408    16089        0        0       75     1736 
+     230  0.032626533    15224        0        0       92     2952 
+     240  0.035768265    14544        0        0      124     4010 
+     250  0.038642002    13890        0        0      112     4018 
+     260  0.041635778    13256        0        0       84     3477 
+     270  0.044076984    12603        0        0       68     3033 
+     280  0.046428372    11949        0        0       48     2531 
+     290  0.048447176    11227        0        0       55     2165 
+     300  0.052538368    20491        0        0       42     1997 
+     310   0.05548739    19766        0        0       28     1765 
+     320  0.058532519    18962        0        0       80     2253 
+     330  0.061808805    17888        0        0      129     3628 
+     340  0.065160741    16982        0        0      137     4357 
+     350  0.068399801    16165        0        0      110     4344 
+     360  0.071436212    15423        0        0      105     3853 
+     370  0.074211981    14619        0        0       69     3247 
+     380  0.076708363    13702        0        0       69     2763 
+     390  0.079015115    12877        0        0       64     2525 
+     400   0.08317716    22046        0        0       49     2217 
+     410   0.08654004    21230        0        0       46     1964 
+     420  0.091336857    20413        0        0       79     2400 
+     430  0.094944655    19300        0        0      114     3637 
+     440  0.098840724    18227        0        0      134     4303 
+     450   0.10221992    17382        0        0      115     4429 
+     460   0.10533803    16556        0        0       74     4044 
+     470   0.10817638    15655        0        0       73     3419 
+     480   0.11081648    14772        0        0       64     2991 
+     490   0.11476987    13871        0        0       69     2675 
+     500   0.11918588    22943        0        0       55     2260 
+Loop time of 0.119213 on 1 procs for 500 steps with 22943 particles
+Performance: 4194.185 timesteps/s, 96.227 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.1464     | 0.1464     | 0.1464     |   0.0 | 80.81
+Move    | 0.096108   | 0.096108   | 0.096108   |   0.0 | 80.62
 Coll    | 0          | 0          | 0          |   0.0 |  0.00
 Sort    | 0          | 0          | 0          |   0.0 |  0.00
-Comm    | 0.0011848  | 0.0011848  | 0.0011848  |   0.0 |  0.65
-Modify  | 0.016761   | 0.016761   | 0.016761   |   0.0 |  9.25
-Output  | 0.0033058  | 0.0033058  | 0.0033058  |   0.0 |  1.82
-MPI Sync| 0.00027597 | 0.00027597 | 0.00027597 |   0.0 |  0.15
-Other   |            | 0.01323    |            |       |  7.31
+Comm    | 0.00052333 | 0.00052333 | 0.00052333 |   0.0 |  0.44
+Modify  | 0.012241   | 0.012241   | 0.012241   |   0.0 | 10.27
+Output  | 0.0019631  | 0.0019631  | 0.0019631  |   0.0 |  1.65
+MPI Sync| 0.00013811 | 0.00013811 | 0.00013811 |   0.0 |  0.12
+Other   |            | 0.008239   |            |       |  6.91
 
-Particle moves    = 5740676 (5.74M)
-Cells touched     = 6489989 (6.49M)
+Particle moves    = 5725973 (5.73M)
+Cells touched     = 6473270 (6.47M)
 Particle comms    = 0 (0K)
-Boundary collides = 24316 (24.3K)
-Boundary exits    = 20258 (20.3K)
-SurfColl checks   = 1088556 (1.09M)
-SurfColl occurs   = 29125 (29.1K)
-Surf reactions    = 29054 (29.1K)
+Boundary collides = 24074 (24.1K)
+Boundary exits    = 20309 (20.3K)
+SurfColl checks   = 1087124 (1.09M)
+SurfColl occurs   = 29013 (29K)
+Surf reactions    = 28915 (28.9K)
 Collide attempts  = 0 (0K)
 Collide occurs    = 0 (0K)
 Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 3.16871e+07
-Particle-moves/step: 11481.4
-Cell-touches/particle/step: 1.13053
+Particle-moves/CPUsec/proc: 4.80316e+07
+Particle-moves/step: 11451.9
+Cell-touches/particle/step: 1.13051
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
-Particle fraction colliding with boundary: 0.00423574
-Particle fraction exiting boundary: 0.00352885
-Surface-checks/particle/step: 0.189622
-Surface-collisions/particle/step: 0.00507344
-Surf-reactions/particle/step: 0.00506108
+Particle fraction colliding with boundary: 0.00420435
+Particle fraction exiting boundary: 0.00354682
+Surface-checks/particle/step: 0.189858
+Surface-collisions/particle/step: 0.00506691
+Surf-reactions/particle/step: 0.0050498
 Collision-attempts/particle/step: 0
 Collisions/particle/step: 0
 Reactions/particle/step: 0
 
 Surface reaction tallies:
   id adsorb_test_gs_ps2 style adsorb #-of-reactions 10
-    reaction all: 50654
-    reaction O(g) --> O(s): 21800
-    reaction O(g) + O(s) --> CO2(g): 6
-    reaction O(g) --> CO(s): 6581
-    reaction O(g) --> CO(g): 655
-    reaction O(g) + O(s) --> O(g) + O(g): 12
-    reaction O(s) --> O(g): 21600
+    reaction all: 50423
+    reaction O(g) --> O(s): 21707
+    reaction O(g) + O(s) --> CO2(g): 5
+    reaction O(g) --> CO(s): 6562
+    reaction O(g) --> CO(g): 628
+    reaction O(g) + O(s) --> O(g) + O(g): 13
+    reaction O(s) --> O(g): 21508
 
-Particles: 22973 ave 22973 max 22973 min
+Particles: 22943 ave 22943 max 22943 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
 Cells:      400 ave 400 max 400 min
 Histogram: 1 0 0 0 0 0 0 0 0 0
