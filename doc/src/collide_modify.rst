@@ -70,6 +70,18 @@ two species' thermal speeds at the mixture temperature.  The remaining
 collision fractions of the *remain* keyword are zeroed at the same
 time, if *remain* is *yes*\ .
 
+.. note::
+
+   This initial estimate can be lower than the largest value that
+   occurs in the gas.  Until Vremax has grown to that value, candidate
+   pairs with a larger product are accepted with probability 1 rather
+   than in proportion to it, so fewer collisions are performed than
+   should be.  Resetting Vremax every few timesteps keeps it near the
+   estimate and so loses collisions.  For example, in an N2 gas at
+   300 K, resetting every timestep performed 22% fewer collisions than
+   not resetting, every 10 timesteps 2.6% fewer, and every 100
+   timesteps 0.3% fewer.  Use an *Nevery* of 100 or more, or 0.
+
 For non-equilibrium flows, it is typically desirable to reset Vremax
 fairly frequently (e.g. every 1000 steps) so that it does not
 become large, due to anomalously fast moving particles.  In contrast,
