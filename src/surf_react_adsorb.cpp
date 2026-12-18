@@ -3163,8 +3163,15 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
       }
     }
     //if (rxn_occur[i]) tau[isurf][react_num] += update->dt;
-    if (rxn_occur[i] && tau[isurf][i] > TAU_PENDING)
-      tau[isurf][i] += update->dt*nsync;
+    // a reaction whose reactants are gone at this sync (e.g. used up by
+    //   GS reactions since the last one) restarts its clock with a fresh
+    //   waiting time when they return, as below for one that runs out
+    //   during the events; else its old clock, which belongs to the
+    //   rate it had then, fires too early or too late at the new rate
+
+    if (rxn_occur[i]) {
+      if (tau[isurf][i] > TAU_PENDING) tau[isurf][i] += update->dt*nsync;
+    } else tau[isurf][i] = TAU_PENDING;
   }
 
   // the rates follow the current surface state: the state at the last
