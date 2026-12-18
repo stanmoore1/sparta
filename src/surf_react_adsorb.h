@@ -186,10 +186,13 @@ class SurfReactAdsorb : public SurfReact {
   int nactive_ps;
   int *reactions_ps_list;
   double *nu_react;              // scratch per-reaction rates (PS react)
-  long int *nu_tau;             // scratch per-reaction counts (PS react)
-  int *rxn_occur;               // scratch per-reaction flags (PS react)
-  double *nu_last;              // scratch rate at last event (PS react)
   int *cur_state;               // scratch current surface state (PS react)
+  int *arrive_left;             // scratch per-species # of GS-adsorbed
+                                //   particles still to arrive (PS react)
+  int **state_prev;             // per-species state of each face or local
+                                //   surf at the previous sync, before the
+                                //   GS changes since then are folded in
+  int maxstate_prev;            // # of rows allocated in state_prev
   // SGK check
   int n_PS_react;
 
@@ -239,6 +242,7 @@ class SurfReactAdsorb : public SurfReact {
   void init_reactions_ps();
   void readfile_ps(char *);
   void PS_react(int, int, double *);
+  void PS_event(int, int, double *, int, double);
   void add_particle_mine(Particle::OnePart *, int, class SurfCollide *);
   void PS_chemistry();
   void random_point(int, double*);

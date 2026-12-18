@@ -87,7 +87,7 @@ created by this surface reaction model.  They are as follows:
 * nstick\_total = per-surf vector with total count of all species
 * area = per-surf area vector
 * weight = per-surf weight vector
-* tau = per-surf time-counter vector (see below)
+* tau = per-surf array, for each PS reaction the hazard left until its next event (see below)
 
 See the examples/surf\_react\_adsorb dir for scripts that use this
 surface reaction model.
@@ -127,12 +127,16 @@ adsorbed/bulk reactants and do not include any gas-phase atoms or
 molecules.  They are performed once every *Nsync* timesteps based on
 the current surface coverage of the various adsorbed species.
 Gas particles created by PS reactions are added at the end of the
-timestep, as if desorbed at a random time during it.  In the next
-timestep each one moves for that remainder of the timestep plus the
-full timestep, starting from a random point on the surface element or
-box face it desorbs from.  With *Nsync* > 1 the PS reactions of
-*Nsync* timesteps are performed at once, so desorption lags by about
-*Nsync*/2 timesteps on average.  In its first move a particle desorbed
+timestep.  Each one starts from a random point on the surface element
+or box face it desorbs from, and in the next timestep moves for the
+rest of the timestep in which it desorbed, plus the full timestep.
+With *Nsync* = 1 this is its exact desorption time.  With *Nsync* > 1
+the PS reactions of *Nsync* timesteps are performed at once, at the
+end of them: a particle desorbed during an earlier timestep of the
+interval enters the gas only then, so it spends the remaining whole
+timesteps of the interval, (*Nsync* - 1)/2 on average, longer on the
+surface.  Use *Nsync* = 1 where the time particles spend on the
+surface matters.  In its first move a particle desorbed
 from a surface element does not collide with that element again until
 it leaves the grid cell or collides with another surface element.  With
 distributed surfaces, see the :doc:`global surfs <global>` command,
@@ -148,33 +152,29 @@ that the sum of probabilities for all possible reactions is <= 1.0,
 which should normally be the case if reasonable reaction coefficients
 are defined.
 
-For PS reactions, a time counter algorithm is used.  Each reaction has
-a time counter *tau* that is increased by a value of *nsync\*timestep*
-if all the reactants are available.  The rate for each reaction *R* is
-computed based on the specified reaction rate constants as well as the
-surface coverage of the reactants. The product of the rate *R* and
-time counter *tau* is normalized to obtain the probability for each of
-reaction; and a random number is used to decide which reaction occurs.
-The chosen reaction is performed and its time counter is modified as
-follows:
+For PS reactions, the reactions of the *Nsync* timesteps since the
+last sync are performed in time order by the next-reaction method of
+Gibson and Bruck, a form of the kinetic Monte Carlo method.  Each
+reaction *i* has a time counter *tau*\ :sub:`i`, the hazard left until its
+next event, drawn as :math:`\tau_{i} = -\ln U`, with :math:`U` a
+uniform random number in (0,1), when its previous event happens.  Its
+rate :math:`R_{i}` is computed from the specified reaction rate
+constants and the current surface coverage of its reactants, and is 0
+if a reactant is missing (or for SB at full coverage).  The reaction
+with the smallest :math:`\tau_{i}/R_{i}` happens next, at that time;
+the counters of all reactions are decreased by :math:`R_{i}` times the
+time that passed, and the rates are recomputed from the coverage after
+the event.  This is repeated until the end of the interval, so the
+reactions of one interval never use more surface species than are
+adsorbed, and the counters carry over to the next interval.  A
+reaction without reactants keeps its counter, which stays a valid
+waiting time for when its reactants return.  Particles adsorbed by GS
+reactions during the interval (the net increase of each species) join
+the surface at uniformly distributed times in it, as for a steady
+adsorption rate, while species removed by GS reactions (a net
+decrease) are taken as gone from its start.  A *tau* value of 0 marks a
+counter that is drawn at the next event.
 
-.. math::
-
-   \tau_{i} = \tau_{i} + \frac{log(Rn)}{R_{i}}
-
-Next the rates and probabilities of each reaction are recomputed
-from the surface coverage left by the reactions performed so far,
-and a new reaction is chosen based on these probabilities and
-performed.  This process is repeated till the probability of all the
-reactions reaches zero, so the reactions of one interval never use
-more surface species than are adsorbed.  When a reaction uses up its
-reactants, or its rate is not positive (SB at full coverage), its time
-counter waits until it has a positive rate again and then restarts
-with a fresh exponential waiting time,
-:math:`\tau_{i} = (1 + \ln U)/R_{i}`, with :math:`U` a uniform random
-number in (0,1) and :math:`R_{i}` the new rate, plus *Nsync* timesteps
-if this happens in a later interval.  A waiting counter holds the
-value -1.0e300 in the *tau* custom attribute and in restart files.
 A detailed description can be found in Swaminathan Gopalan *et
 al.* `(SG18) <#SG18>`_.
 

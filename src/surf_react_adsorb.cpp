@@ -53,8 +53,6 @@ enum{FACE,SURF};
 enum{DISSOCIATION,EXCHANGE,RECOMBINATION,AA,DA,LH1,LH3,CD,ER,CI};
 enum{NOMODEL,SPECULAR,DIFFUSE,ADIABATIC,CLL,TD,IMPULSIVE,MAXMODELS};
 
-#define TAU_PENDING -1.0e300    // PS clock to restart at next positive rate
-
 #define MAXREACTANT_GS 5
 #define MAXPRODUCT_GS 5
 #define MAXCOEFF_GS 4
@@ -169,10 +167,10 @@ SurfReactAdsorb::SurfReactAdsorb(SPARTA *sparta, int narg, char **arg) :
   nactive_ps = 0;
   n_PS_react = 0;
   nu_react = NULL;
-  nu_tau = NULL;
-  rxn_occur = NULL;
-  nu_last = NULL;
   cur_state = NULL;
+  arrive_left = NULL;
+  state_prev = NULL;
+  maxstate_prev = 0;
   face_tau = NULL;
   tau = NULL;
 
@@ -310,10 +308,9 @@ SurfReactAdsorb::~SurfReactAdsorb()
     memory->destroy(rlist_ps);
     memory->destroy(reactions_ps_list);
     memory->destroy(nu_react);
-    memory->destroy(nu_tau);
-    memory->destroy(rxn_occur);
-    memory->destroy(nu_last);
     memory->destroy(cur_state);
+    memory->destroy(arrive_left);
+    memory->destroy(state_prev);
 
     // added PS particles
 
@@ -1233,6 +1230,24 @@ void SurfReactAdsorb::tally_update()
   // first sync gas/surf chem changes to surf states since last sync
 
   if (psflag) {
+
+    // keep the state of each face or local surf before the GS changes
+    //   since the last sync are folded in, so PS_react() can spread the
+    //   particles adsorbed in between over the interval
+    // species_state indexes the same nface or nlocal+nghost rows here
+    //   as after update_state_surf(), which spreads to the same surfs
+
+    int nrow = (mode == FACE) ? nface : surf->nlocal + surf->nghost;
+    if (nrow > maxstate_prev) {
+      memory->destroy(state_prev);
+      maxstate_prev = nrow;
+      memory->create(state_prev,maxstate_prev,nspecies_surf,
+                     "surf_adsorb:state_prev");
+    }
+    for (int i = 0; i < nrow; i++)
+      for (int k = 0; k < nspecies_surf; k++)
+        state_prev[i][k] = species_state[i][k];
+
     if (mode == FACE) update_state_face();
     else if (mode == SURF) update_state_surf();
     PS_chemistry();
@@ -2613,21 +2628,13 @@ void SurfReactAdsorb::init_reactions_ps()
   // allocate reusable scratch buffers used in PS_react()
 
   memory->destroy(nu_react);
-  memory->destroy(nu_tau);
-  memory->destroy(rxn_occur);
-  memory->destroy(nu_last);
   memory->destroy(cur_state);
+  memory->destroy(arrive_left);
   nu_react = NULL;
-  nu_tau = NULL;
-  rxn_occur = NULL;
-  nu_last = NULL;
-  if (nactive_ps) {
+  if (nactive_ps)
     memory->create(nu_react,nactive_ps,"surf_adsorb:nu_react");
-    memory->create(nu_tau,nactive_ps,"surf_adsorb:nu_tau");
-    memory->create(rxn_occur,nactive_ps,"surf_adsorb:rxn_occur");
-    memory->create(nu_last,nactive_ps,"surf_adsorb:nu_last");
-  }
   memory->create(cur_state,nspecies_surf,"surf_adsorb:cur_state");
+  memory->create(arrive_left,nspecies_surf,"surf_adsorb:arrive_left");
 
   int n = 0;
 
@@ -3143,297 +3150,309 @@ void SurfReactAdsorb::PS_react(int isurf, int isc, double *norm)
 {
   if (nactive_ps == 0) return;
 
-  double fnum = update->fnum;
-  double factor = fnum * weight[isurf] / area[isurf];
+  double factor = update->fnum * weight[isurf] / area[isurf];
   double ms_inv = factor/max_cover;
+  double interval = update->dt*nsync;
 
-  int pid;
-  Particle::OnePart *p;
+  // the PS events of the interval since the last sync are performed in
+  //   time order, t = 0 to interval, by the next-reaction method:
+  //   each reaction i keeps the hazard left until its next event,
+  //   tau[isurf][i] ~ Exp(1), which is used up at its current rate nu_i,
+  //   so its next event is tau/nu_i away; tau <= 0 = not yet drawn
+  // the rates follow the current surface state; a reaction without
+  //   reactants (nu = 0) keeps its hazard, which by the memoryless
+  //   exponential stays a valid waiting time once its rate returns
+  // the GS reactions of the interval have been folded into species_state
+  //   at this sync: particles they adsorbed (net increase of a species
+  //   since the last sync) arrive at uniformly random times in the
+  //   interval, as for a steady adsorption rate, rather than all being
+  //   present from its start; particles they removed (net decrease) are
+  //   taken as gone from its start, so no PS event uses them
+
+  int nleft = 0;
+  for (int k = 0; k < nspecies_surf; k++) {
+    arrive_left[k] = MAX(species_state[isurf][k] - state_prev[isurf][k],0);
+    nleft += arrive_left[k];
+  }
+
+  // next arrival time: the earliest of nleft uniform times in (t,interval)
+
+  double t = 0.0;
+  double tarrive = interval;
+  if (nleft)
+    tarrive = t + (interval - t)*(1.0 - pow(random->uniform(),1.0/nleft));
 
   OneReaction_PS *r;
 
-  for (int i = 0; i < nactive_ps; i++) {
-    r = &rlist_ps[reactions_ps_list[i]];
-    //int react_num = r->index;
-    rxn_occur[i] = 1;
-
-    for (int j=0; j<r->nreactant; j++) {
-      if (r->state_reactants[j][0] == 's') {
-        if (species_state[isurf][r->reactants_ad_index[j]] < r->stoich_reactants[j]) rxn_occur[i] = 0;
-      }
-    }
-    //if (rxn_occur[i]) tau[isurf][react_num] += update->dt;
-    if (rxn_occur[i] && tau[isurf][i] > TAU_PENDING)
-      tau[isurf][i] += update->dt*nsync;
-  }
-
-  // the rates follow the current surface state: the state at the last
-  //   sync plus the changes of the events so far, species_delta, which
-  //   PS_chemistry() calls this with zeroed and only this proc changes;
-  //   else the events of one interval are not limited by the adsorbed
-  //   particles, and a rate k with k*dt*nsync > 1 desorbs more of them
-  //   than there are
-
-  for (int i = 0; i < nactive_ps; i++) nu_last[i] = 0.0;
-
   while (1) {
-    long int sum_nu_tau = 0;
+
+    // current state = folded state + PS changes - adsorbed but not arrived
 
     int cur_total = 0;
     for (int k = 0; k < nspecies_surf; k++) {
-      cur_state[k] = species_state[isurf][k] + species_delta[isurf][k];
+      cur_state[k] = species_state[isurf][k] + species_delta[isurf][k] -
+        arrive_left[k];
       cur_total += cur_state[k];
     }
 
+    // rates of all reactions and the time to the next event
+
+    double wmin = 0.0;
+    int imin = -1;
+
     for (int i = 0; i < nactive_ps; i++) {
+      r = &rlist_ps[reactions_ps_list[i]];
       nu_react[i] = 0.0;
-      nu_tau[i] = 0;
-      if (rxn_occur[i]) {
-        r = &rlist_ps[reactions_ps_list[i]];
-        //int react_num = r->index;
 
-        nu_react[i] = r->k_react;
+      int possible = 1;
+      for (int j = 0; j < r->nreactant; j++)
+        if (r->state_reactants[j][0] == 's' &&
+            cur_state[r->reactants_ad_index[j]] < r->stoich_reactants[j])
+          possible = 0;
+      if (!possible) continue;
 
-        if (r->type == SB) {
-          double surf_cover = cur_total * ms_inv;
-          nu_react[i] *= pow((1-surf_cover),r->stoich_reactants[0]);
-        } else {
-          int factor_pow = -1;
-          for (int j=0; j<r->nreactant; j++) {
+      double nu = r->k_react;
+      if (r->type == SB) {
+        double surf_free = 1.0 - cur_total*ms_inv;
+        if (surf_free <= 0.0) continue;
+        nu *= pow(surf_free,r->stoich_reactants[0]);
+      } else {
+        int factor_pow = -1;
+        for (int j = 0; j < r->nreactant; j++) {
           if (r->state_reactants[j][0] == 's') {
             factor_pow += r->stoich_reactants[j];
-            if (r->part_reactants[j] == 0) {
-              nu_react[i] *= stoich_pow(cur_total,r->stoich_reactants[j]);
-            } else {
-              nu_react[i] *= stoich_pow(cur_state[r->reactants_ad_index[j]],
-                                        r->stoich_reactants[j]);
-            }
+            if (r->part_reactants[j] == 0)
+              nu *= stoich_pow(cur_total,r->stoich_reactants[j]);
+            else
+              nu *= stoich_pow(cur_state[r->reactants_ad_index[j]],
+                               r->stoich_reactants[j]);
           }
         }
+        nu *= pow(ms_inv,factor_pow);
+      }
+      if (!(nu > 0.0)) continue;
+      nu_react[i] = nu;
 
-
-        nu_react[i] *= pow(ms_inv,factor_pow);
-        }
-
-        /*
-        for (int j=0; j<r->nreactant; j++) {
-          nu_react[i] *=
-            stoich_pow(species_state[isurf][r->reactants_ad_index[j]],
-                       r->stoich_reactants[j]);
-          factor_pow += r->stoich_reactants[j];
-        }
-        */
-
-        // a reaction whose reactants are used up (or whose rate is <= 0,
-        //   e.g. SB at full coverage) has no events; its clock waits
-        //   until its rate is positive again and restarts then with a
-        //   fresh exponential waiting time at the new rate, else the next
-        //   adsorbed particles react at once for the time that passed
-        //   without them
-        // a rate that turns positive in a later interval counts from its
-        //   start, as for a reaction that never stopped
-        // nu_last = -1 marks a reaction that ran out in this call
-
-        if (nu_react[i] <= 0.0) {
-          nu_react[i] = 0.0;
-          tau[isurf][i] = TAU_PENDING;
-          if (nu_last[i] > 0.0) nu_last[i] = -1.0;
-        } else {
-          if (tau[isurf][i] <= TAU_PENDING)
-            tau[isurf][i] = (nu_last[i] < 0.0 ? 0.0 : update->dt*nsync) +
-              (1.0 + log(random->uniform()))/nu_react[i];
-          nu_last[i] = nu_react[i];
-        }
-
-        //nu_tau[i] = MAX(floor(nu_react[i] * tau[isurf][react_num]),0);
-        nu_tau[i] = MAX(floor(nu_react[i] * tau[isurf][i]),0);
-        sum_nu_tau += nu_tau[i];
+      if (tau[isurf][i] <= 0.0) tau[isurf][i] = -log(random->uniform());
+      double w = tau[isurf][i]/nu;
+      if (imin < 0 || w < wmin) {
+        wmin = w;
+        imin = i;
       }
     }
 
+    // next event: a reaction, an arrival, or the end of the interval
 
-    if (sum_nu_tau == 0) break;
+    double tnext = interval;
+    if (nleft) tnext = tarrive;
+    int event = (imin >= 0 && t + wmin < tnext);
+    if (event) tnext = t + wmin;
 
-    double sum_inv = 1.0/sum_nu_tau;
-    double random_prob = random->uniform();
-    double react_prob = 0.0;
-    int check_break = 0;
+    // use up the hazards over (t,tnext)
 
-    int m,ireaction;
+    double dtadv = tnext - t;
+    for (int i = 0; i < nactive_ps; i++)
+      if (nu_react[i] > 0.0) tau[isurf][i] -= nu_react[i]*dtadv;
+    t = tnext;
 
-    for (int i = 0; i < nactive_ps; i++) {
-      react_prob += nu_tau[i]*sum_inv;
-      if (react_prob > random_prob) {
-        check_break++;
+    if (event) {
+      tau[isurf][imin] = 0.0;
 
-        r = &rlist_ps[reactions_ps_list[i]];
-        //int react_num = r->index;
+      // time from the event to the end of the timestep it is in
 
-        // if computes which tally on-surface reactions exist:
-        //   invoke them here so can be tallied on a per-surf basis
-        //   Update::run() does same thing for gas/surf reactions
-        // pass 1st arg = 0.0 to surf_tally() since on-surf reactions
-        //   are at the end of the current timestep
+      double dt = update->dt;
+      double tstep = interval - t - floor((interval - t)/dt)*dt;
+      if (tstep <= 0.0 || tstep > dt) tstep = dt*random->uniform();
+      PS_event(isurf,isc,norm,imin,tstep);
+      continue;
+    }
 
-        nsingle++;
-        ireaction = nlist_gs + reactions_ps_list[i];
-        tally_single[ireaction]++;
-        // for box faces, isurf = face index and computes are boundary computes
+    if (!nleft) break;
 
-        if (ncompute_tally) {
-          if (mode == FACE)
-            for (m = 0; m < ncompute_tally; m++)
-              clist_active[m]->boundary_tally(0.0,isurf,domain->bflag[isurf],
-                                              ireaction+1,NULL,NULL,NULL);
-          else
-            for (m = 0; m < ncompute_tally; m++)
-              clist_active[m]->surf_tally(0.0,isurf,-1,ireaction+1,NULL,NULL,NULL);
+    // an adsorbed particle arrives, its species drawn from those left
+
+    int pick = static_cast<int> (random->uniform()*nleft);
+    int k = 0;
+    while (pick >= arrive_left[k]) pick -= arrive_left[k++];
+    arrive_left[k]--;
+    nleft--;
+    if (nleft)
+      tarrive = t + (interval - t)*(1.0 - pow(random->uniform(),1.0/nleft));
+  }
+
+  // a hazard left at or below 0 by roundoff is redrawn next time
+
+  for (int i = 0; i < nactive_ps; i++)
+    if (tau[isurf][i] < 0.0) tau[isurf][i] = 0.0;
+}
+
+/* ----------------------------------------------------------------------
+   perform PS reaction i (index into reactions_ps_list) on face or surf
+     element isurf at time tleft before the end of the sync interval
+------------------------------------------------------------------------- */
+
+void SurfReactAdsorb::PS_event(int isurf, int isc, double *norm, int i,
+                               double tleft)
+{
+  int pid,m,ireaction;
+  Particle::OnePart *p;
+  OneReaction_PS *r = &rlist_ps[reactions_ps_list[i]];
+
+    // if computes which tally on-surface reactions exist:
+    //   invoke them here so can be tallied on a per-surf basis
+    //   Update::run() does same thing for gas/surf reactions
+    // pass 1st arg = 0.0 to surf_tally() since on-surf reactions
+    //   are at the end of the current timestep
+
+    nsingle++;
+    ireaction = nlist_gs + reactions_ps_list[i];
+    tally_single[ireaction]++;
+    // for box faces, isurf = face index and computes are boundary computes
+
+    if (ncompute_tally) {
+      if (mode == FACE)
+        for (m = 0; m < ncompute_tally; m++)
+          clist_active[m]->boundary_tally(0.0,isurf,domain->bflag[isurf],
+                                          ireaction+1,NULL,NULL,NULL);
+      else
+        for (m = 0; m < ncompute_tally; m++)
+          clist_active[m]->surf_tally(0.0,isurf,-1,ireaction+1,NULL,NULL,NULL);
+    }
+
+    for (int j=0;j<r->nreactant;j++) {
+      if (r->part_reactants[j] == 1) {
+        switch(r->state_reactants[j][0]) {
+        case 's':
+          {
+            species_delta[isurf][r->reactants_ad_index[j]] -=
+              r->stoich_reactants[j];
+          }
+        case 'g': {}
+        case 'b': {}
+        }
+      }
+    }
+
+    for (int j=0;j<r->nproduct;j++) {
+      if (r->part_products[j] == 1) {
+        switch(r->state_products[j][0]) {
+        case 's':
+          {
+            species_delta[isurf][r->products_ad_index[j]] +=
+              r->stoich_products[j];
+          }
+        case 'g': {}
+        case 'b': {}
+        }
+      }
+    }
+
+    // for each reaction, post-reaction velocities must be set
+    // if NOMODEL then SC instance associated with surf/face sets vels
+    // else SC style created when PS file was read sets velocities
+    // calls to add_particle(), followed by add_particle_mine()
+    //   for add_particle() use dummy icell = 0, will be reset later
+    //   add_particle_mine() copies new particle to mypart list,
+    //     with the ID of the surf element it desorbs from,
+    //     then removes it from Particle class
+    //   concatenated mypart list is processed in PS_chemistry()
+    //   added particle's grid cells are identified by owning procs
+    // the particle desorbs at time tleft before the end of its timestep
+    //   but is added only at the end of the sync interval, so in its
+    //   first move it catches up tleft and moves the full next timestep:
+    //   dtremain = tleft + dt; for nsync = 1 that is its exact desorption
+    //   time; for nsync > 1 it enters the gas at the sync, so its time in
+    //   the gas is right but it spends the remaining whole timesteps of
+    //   the interval, (nsync-1)/2 on average, longer on the surface
+
+    switch (r->type) {
+
+    case DS:
+      {
+        double x[3],v[3];
+
+        pid = MAXSMALLINT*random->uniform();
+        random_point(isurf,x);
+        v[0] = v[1] = v[2] = 0.0;
+
+        particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
+        p = &particle->particles[particle->nlocal-1];
+        p->dtremain = tleft + update->dt;
+
+        SurfCollide *scatter;
+        if (r->cmodel_ip != NOMODEL) {
+          scatter = cmodels[r->cmodel_ip];
+          scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+        } else {
+          scatter = surf->sc[isc];
+          scatter->persurf_wrapper(p,norm,isurf);
         }
 
-        // update tau
+        add_particle_mine(p,isurf,scatter);
+        particle->nlocal--;
 
-        double t = -log(random->uniform())/nu_react[i];
-        //tau[isurf][react_num] -= t;
-        tau[isurf][i] -= t;
+        break;
+      }
 
-        for (int j=0;j<r->nreactant;j++) {
-          if (r->part_reactants[j] == 1) {
-            switch(r->state_reactants[j][0]) {
-            case 's':
-              {
-                species_delta[isurf][r->reactants_ad_index[j]] -=
-                  r->stoich_reactants[j];
-              }
-            case 'g': {}
-            case 'b': {}
-            }
-          }
+    case LH2:
+      {
+        double x[3],v[3];
+
+        pid = MAXSMALLINT*random->uniform();
+        random_point(isurf,x);
+        v[0] = v[1] = v[2] = 0.0;
+
+        particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
+        p = &particle->particles[particle->nlocal-1];
+        p->dtremain = tleft + update->dt;
+
+        SurfCollide *scatter;
+        if (r->cmodel_ip != NOMODEL) {
+          scatter = cmodels[r->cmodel_ip];
+          scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+        } else {
+          scatter = surf->sc[isc];
+          scatter->persurf_wrapper(p,norm,isurf);
         }
 
-        for (int j=0;j<r->nproduct;j++) {
-          if (r->part_products[j] == 1) {
-            switch(r->state_products[j][0]) {
-            case 's':
-              {
-                species_delta[isurf][r->products_ad_index[j]] +=
-                  r->stoich_products[j];
-              }
-            case 'g': {}
-            case 'b': {}
-            }
-          }
+        add_particle_mine(p,isurf,scatter);
+        particle->nlocal--;
+
+        break;
+      }
+
+    case LH4:
+      {
+        break;
+      }
+
+    case SB:
+      {
+        double x[3],v[3];
+
+        pid = MAXSMALLINT*random->uniform();
+        random_point(isurf,x);
+        v[0] = v[1] = v[2] = 0.0;
+
+        particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
+        p = &particle->particles[particle->nlocal-1];
+        p->dtremain = tleft + update->dt;
+
+        SurfCollide *scatter;
+        if (r->cmodel_ip != NOMODEL) {
+          scatter = cmodels[r->cmodel_ip];
+          scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
+        } else {
+          scatter = surf->sc[isc];
+          scatter->persurf_wrapper(p,norm,isurf);
         }
 
-        // for each reaction, post-reaction velocities must be set
-        // if NOMODEL then SC instance associated with surf/face sets vels
-        // else SC style created when PS file was read sets velocities
-        // calls to add_particle(), followed by add_particle_mine()
-        //   for add_particle() use dummy icell = 0, will be reset later
-        //   add_particle_mine() copies new particle to mypart list,
-        //     with the ID of the surf element it desorbs from,
-        //     then removes it from Particle class
-        //   concatenated mypart list is processed in PS_chemistry()
-        //   added particle's grid cells are identified by owning procs
-        // the particle desorbs at a random time in the current timestep,
-        //   but is added only at its end, and counted from then on, so
-        //   in its first move it catches up the rest of this timestep and
-        //   moves the full next one: dtremain = dt + uniform fraction of dt
-        // this way the time it spends in the gas, as counted at the end of
-        //   each timestep, is on average its true time of flight
-
-        switch (r->type) {
-
-        case DS:
-          {
-            double x[3],v[3];
-
-            pid = MAXSMALLINT*random->uniform();
-            random_point(isurf,x);
-            v[0] = v[1] = v[2] = 0.0;
-
-            particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
-            p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*(1.0 + random->uniform());
-
-            SurfCollide *scatter;
-            if (r->cmodel_ip != NOMODEL) {
-              scatter = cmodels[r->cmodel_ip];
-              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
-            } else {
-              scatter = surf->sc[isc];
-              scatter->persurf_wrapper(p,norm,isurf);
-            }
-
-            add_particle_mine(p,isurf,scatter);
-            particle->nlocal--;
-
-            break;
-          }
-
-        case LH2:
-          {
-            double x[3],v[3];
-
-            pid = MAXSMALLINT*random->uniform();
-            random_point(isurf,x);
-            v[0] = v[1] = v[2] = 0.0;
-
-            particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
-            p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*(1.0 + random->uniform());
-
-            SurfCollide *scatter;
-            if (r->cmodel_ip != NOMODEL) {
-              scatter = cmodels[r->cmodel_ip];
-              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
-            } else {
-              scatter = surf->sc[isc];
-              scatter->persurf_wrapper(p,norm,isurf);
-            }
-
-            add_particle_mine(p,isurf,scatter);
-            particle->nlocal--;
-
-            break;
-          }
-
-        case LH4:
-          {
-            break;
-          }
-
-        case SB:
-          {
-            double x[3],v[3];
-
-            pid = MAXSMALLINT*random->uniform();
-            random_point(isurf,x);
-            v[0] = v[1] = v[2] = 0.0;
-
-            particle->add_particle(pid,r->products[0],0,x,v,0.0,0.0);
-            p = &particle->particles[particle->nlocal-1];
-            p->dtremain = update->dt*(1.0 + random->uniform());
-
-            SurfCollide *scatter;
-            if (r->cmodel_ip != NOMODEL) {
-              scatter = cmodels[r->cmodel_ip];
-              scatter->wrapper(p,norm,r->cmodel_ip_flags,r->cmodel_ip_coeffs);
-            } else {
-              scatter = surf->sc[isc];
-              scatter->persurf_wrapper(p,norm,isurf);
-            }
-
-            add_particle_mine(p,isurf,scatter);
-            particle->nlocal--;
-
-            break;
-          }
-        }
+        add_particle_mine(p,isurf,scatter);
+        particle->nlocal--;
 
         break;
       }
     }
-  }
 }
 
 /* ----------------------------------------------------------------------
