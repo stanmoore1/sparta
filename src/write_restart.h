@@ -33,6 +33,7 @@ class WriteRestart : protected Pointers {
   void multiproc_options(int, int, char **);
   void write(char *);
   void write_less_memory(char *);
+  void write_file(char *);
 
  private:
   int me,nprocs;

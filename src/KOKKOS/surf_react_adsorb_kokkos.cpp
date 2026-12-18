@@ -117,7 +117,17 @@ SurfReactAdsorbKokkos::~SurfReactAdsorbKokkos()
 
 void SurfReactAdsorbKokkos::init()
 {
+  // SurfReactAdsorb::init() restores on the host the first move of
+  //   particles desorbed on the step a restart file was written
+
+  ParticleKokkos *particle_kk = (ParticleKokkos *) particle;
+  if (psflag && particle->find_custom((char *) "sr_adsorb_dtremain") >= 0)
+    particle_kk->sync(Host,PARTICLE_MASK|CUSTOM_MASK);
+  restored_pending = 0;
+
   SurfReactAdsorb::init();
+
+  if (restored_pending) particle_kk->modify(Host,PARTICLE_MASK|CUSTOM_MASK);
 
   // SurfReactAdsorb::init()/init_surf() populate the per-surf custom arrays
   //   (area, weight, tau) on the host through surf->edvec

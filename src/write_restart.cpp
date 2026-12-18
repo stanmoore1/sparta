@@ -24,6 +24,7 @@
 #include "comm.h"
 #include "grid.h"
 #include "surf.h"
+#include "surf_react.h"
 #include "memory.h"
 #include "error.h"
 
@@ -186,14 +187,31 @@ void WriteRestart::multiproc_options(int multiproc_caller,
 
 void WriteRestart::write(char *file)
 {
+  // surf react models can store per-particle state the restart file
+  //   does not otherwise hold, e.g. surf_react adsorb the remaining move
+  //   time of particles desorbed on this step, as a temporary custom
+  //   per-particle vector, removed again once the file is written
+
+  for (int i = 0; i < surf->nsr; i++) surf->sr[i]->restart_pending(1);
+
   // write_less_memory() output can only be read back from multiproc files
 
   if (update->have_mem_limit()) {
     if (!multiproc)
       error->all(FLERR,"Cannot (yet) use global mem/limit without "
                  "% in restart file name");
-    return write_less_memory(file);
-  }
+    write_less_memory(file);
+  } else write_file(file);
+
+  for (int i = 0; i < surf->nsr; i++) surf->sr[i]->restart_pending(0);
+}
+
+/* ----------------------------------------------------------------------
+   write a restart file holding all data in memory, called by write()
+------------------------------------------------------------------------- */
+
+void WriteRestart::write_file(char *file)
+{
 
   // open single restart file or base file for multiproc case
 

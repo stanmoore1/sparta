@@ -175,6 +175,11 @@ adsorption rate, while species removed by GS reactions (a net
 decrease) are taken as gone from its start.  A *tau* value of 0 marks a
 counter that is drawn at the next event.
 
+Particles desorbed on the timestep a restart file is written keep the
+rest of their first move across the restart: the remaining move time
+is written to the restart file as a temporary per-particle custom
+attribute, which is removed again after the next run starts.
+
 A detailed description can be found in Swaminathan Gopalan *et
 al.* `(SG18) <#SG18>`_.
 

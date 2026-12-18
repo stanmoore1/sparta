@@ -47,6 +47,11 @@ class SurfReact : protected Pointers {
   virtual void tally_update();
   virtual void grid_changed() {}
 
+  // before (1) and after (0) a restart file is written: store per-particle
+  //   state the file does not otherwise hold, e.g. as a custom vector
+
+  virtual void restart_pending(int) {}
+
   // RNG of the reaction, NULL if none; also samples the product state of
   //   a reaction on a wall that exchanges no energy with the gas
 

@@ -40,6 +40,7 @@ class SurfReactAdsorb : public SurfReact {
 
   virtual void tally_update();
   void grid_changed();
+  void restart_pending(int);
   void product_temp(int, int, int, double &, double &);
 
  protected:
@@ -193,6 +194,7 @@ class SurfReactAdsorb : public SurfReact {
                                 //   surf at the previous sync, before the
                                 //   GS changes since then are folded in
   int maxstate_prev;            // # of rows allocated in state_prev
+  int restored_pending;         // 1 if restore_pending() reset particles
   // SGK check
   int n_PS_react;
 
@@ -243,6 +245,7 @@ class SurfReactAdsorb : public SurfReact {
   void readfile_ps(char *);
   void PS_react(int, int, double *);
   void PS_event(int, int, double *, int, double);
+  void restore_pending();
   void add_particle_mine(Particle::OnePart *, int, class SurfCollide *);
   void PS_chemistry();
   void random_point(int, double*);

@@ -171,6 +171,7 @@ SurfReactAdsorb::SurfReactAdsorb(SPARTA *sparta, int narg, char **arg) :
   arrive_left = NULL;
   state_prev = NULL;
   maxstate_prev = 0;
+  restored_pending = 0;
   face_tau = NULL;
   tau = NULL;
 
@@ -522,6 +523,11 @@ void SurfReactAdsorb::init()
   //              in Surf list of reaction models
 
   this_index = surf->find_react(id);
+
+  // particles desorbed on the step a restart file was written still had
+  //   their first move ahead, by dtremain; restore it
+
+  if (psflag) restore_pending();
 
   if (!firstflag) return;
   firstflag = 0;
@@ -3135,6 +3141,75 @@ void SurfReactAdsorb::readfile_ps(char *fname)
   }
 
   if (me == 0) fclose(fp);
+}
+
+/* ----------------------------------------------------------------------
+   before (flag = 1) and after (flag = 0) a restart file is written
+   a particle desorbed by PS_chemistry() on this step has its first move
+     still ahead, by dtremain (flag PINSERT, PSURF or PSURF + 1 + surf
+     index), which the restart file does not hold
+   store dtremain of these particles in a custom per-particle vector,
+     which the file does hold, and remove the vector after writing it
+   only created if such particles exist, by the first adsorb instance
+------------------------------------------------------------------------- */
+
+void SurfReactAdsorb::restart_pending(int flag)
+{
+  if (!psflag) return;
+  char name[] = "sr_adsorb_dtremain";
+
+  if (flag == 0) {
+    int index = particle->find_custom(name);
+    if (index >= 0) particle->remove_custom(index);
+    return;
+  }
+
+  if (particle->find_custom(name) >= 0) return;
+
+  Particle::OnePart *particles = particle->particles;
+  int nlocal = particle->nlocal;
+  bigint npending = 0;
+  for (int i = 0; i < nlocal; i++)
+    if (particles[i].flag == PINSERT || particles[i].flag >= PSURF) npending++;
+  bigint npending_all;
+  MPI_Allreduce(&npending,&npending_all,1,MPI_SPARTA_BIGINT,MPI_SUM,world);
+  if (npending_all == 0) return;
+
+  int index = particle->add_custom(name,DOUBLE,0);
+  double *pending = particle->edvec[particle->ewhich[index]];
+  particles = particle->particles;
+  for (int i = 0; i < nlocal; i++) {
+    pending[i] = 0.0;
+    if (particles[i].flag == PINSERT || particles[i].flag >= PSURF)
+      pending[i] = particles[i].dtremain;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   after a restart file written by restart_pending() is read: set the
+     particles it stored a dtremain for to move by it in their first move,
+     without excluding a surf, whose local index is not known here
+   remove the custom vector, so this is done once
+------------------------------------------------------------------------- */
+
+void SurfReactAdsorb::restore_pending()
+{
+  int index = particle->find_custom((char *) "sr_adsorb_dtremain");
+  if (index < 0) return;
+
+  double *pending = particle->edvec[particle->ewhich[index]];
+  Particle::OnePart *particles = particle->particles;
+  int nlocal = particle->nlocal;
+  int pflag = (mode == FACE) ? PINSERT : PSURF;
+
+  for (int i = 0; i < nlocal; i++) {
+    if (pending[i] <= 0.0) continue;
+    particles[i].flag = pflag;
+    particles[i].dtremain = pending[i];
+  }
+
+  particle->remove_custom(index);
+  restored_pending = 1;
 }
 
 /* ----------------------------------------------------------------------
