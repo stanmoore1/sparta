@@ -457,6 +457,16 @@ products and give an electron a cosine-law direction.  With the
 *piston* style, each product then leaves or is deleted according to its
 own reflected velocity, as described above.
 
+If the products' mass differs from the mass of the incident particle,
+its translational energy is first scaled by the ratio of the two
+masses, as if the products kept the incident velocity, which is what
+happens without the sharing.  An exchange such as O --> O2, which
+stands for O + O --> O2 when it comes with a reaction O --> NULL of the
+same probability, then conserves the energy of the two O atoms on
+average.  Masses are those of the heavy particles; the electron of an
+ambipolar ion adds its energy but not its mass.  A reaction that
+conserves mass is not affected.
+
 Even for an incident gas in equilibrium, the products do not leave in
 equilibrium, since the gas energy is conserved rather than exchanged
 with a wall at a given temperature.  A reaction that clones the

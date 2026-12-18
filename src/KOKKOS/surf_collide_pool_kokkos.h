@@ -79,12 +79,14 @@ class SurfCollidePoolKokkos {
   template<class FA>
   KOKKOS_INLINE_FUNCTION
   double energy(const Particle::OnePart *p, int i, const double *vframe,
-                const FA &fa) const
+                const FA &fa, double *etrans = NULL) const
   {
     double vrel[3];
     for (int k = 0; k < 3; k++) vrel[k] = p->v[k] - (vframe ? vframe[k] : 0.0);
-    double e = 0.5 * d_species[p->ispecies].mass *
-      (vrel[0]*vrel[0] + vrel[1]*vrel[1] + vrel[2]*vrel[2]) + p->erot + p->evib;
+    double et = 0.5 * d_species[p->ispecies].mass *
+      (vrel[0]*vrel[0] + vrel[1]*vrel[1] + vrel[2]*vrel[2]);
+    if (etrans) *etrans = et;
+    double e = et + p->erot + p->evib;
 
     if (ambi_flag && fa.ionambi(i)) {
       for (int k = 0; k < 3; k++)
@@ -93,6 +95,20 @@ class SurfCollidePoolKokkos {
         (vrel[0]*vrel[0] + vrel[1]*vrel[1] + vrel[2]*vrel[2]);
     }
     return e;
+  }
+
+  /* ----------------------------------------------------------------------
+     energy to share: E with the translational part ETRANS scaled by the
+       products' mass over the incident mass, see SurfCollide::pool_total()
+  ------------------------------------------------------------------------- */
+
+  KOKKOS_INLINE_FUNCTION
+  double total(double e, double etrans, int isp_in,
+               const Particle::OnePart *ip, const Particle::OnePart *jp) const
+  {
+    double mout = d_species[ip->ispecies].mass;
+    if (jp) mout += d_species[jp->ispecies].mass;
+    return e + (mout/d_species[isp_in].mass - 1.0) * etrans;
   }
 
   /* ----------------------------------------------------------------------

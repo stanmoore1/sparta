@@ -78,15 +78,16 @@ collide(Particle::OnePart *&ip, double &,
   reaction = 0;
   int velreset = 0;
 
-  // isp_in,epool = species and energy of the incoming particle
+  // isp_in,epool,etrans = species, energy and translational energy of the
+  //   incoming particle
 
   int isp_in = -1;
-  double epool = 0.0;
+  double epool = 0.0, etrans = 0.0;
 
   if (isr >= 0) {
     if (modify->n_surf_react) memcpy(&iorig,ip,sizeof(Particle::OnePart));
     isp_in = ip->ispecies;
-    epool = pool_energy(ip,ip - particle->particles,NULL);
+    epool = pool_energy(ip,ip - particle->particles,NULL,&etrans);
     reaction = surf->sr[isr]->react(ip,isurf,norm,jp,velreset);
     if (reaction) surf->nreact_one++;
   }
@@ -182,7 +183,8 @@ collide(Particle::OnePart *&ip, double &,
     memcpy(dir,ip->v,3*sizeof(double));
     double len = MathExtra::len3(dir);
     if (len > 0.0) MathExtra::scale3(1.0/len,dir);
-    pool_reshare(epool,ip,jp,norm,len > 0.0 ? dir : NULL,NULL,rng);
+    pool_reshare(pool_total(epool,etrans,isp_in,ip,jp),ip,jp,norm,
+                 len > 0.0 ? dir : NULL,NULL,rng);
   }
 
   return jp;

@@ -145,8 +145,8 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
     // if surface chemistry defined, attempt reaction
     // reaction = 1 to N for which reaction took place, 0 for none
     // velreset = 1 if reaction reset post-collision velocity, else 0
-    // isp_in,epool = species and energy in the wall frame of the
-    //   incoming particle
+    // isp_in,epool,etrans = species, energy and translational energy in the
+    //   wall frame of the incoming particle
 
     Particle::OnePart iorig;
     Particle::OnePart *jp = NULL;
@@ -155,7 +155,7 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
     int sr_type = -1;
     int m = -1;
     int isp_in = -1;
-    double epool = 0.0;
+    double epool = 0.0, etrans = 0.0;
 
     // isr < 0 means this surface element or box face has no reaction model,
     //   even though this surf collide instance is used somewhere that does.
@@ -170,7 +170,8 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
       sr_type = KK_SR_TYPE(isr);
       m = KK_SR_MAP(isr);
       isp_in = ip->ispecies;
-      epool = pool.energy(ip,ip - d_particles.data(),wall,fix_ambi_kk_copy.obj);
+      epool = pool.energy(ip,ip - d_particles.data(),wall,fix_ambi_kk_copy.obj,
+                          &etrans);
 
       if (sr_type == 0) {
         reaction = KK_SR_GLOBAL(m).
@@ -257,7 +258,8 @@ class SurfCollidePistonKokkos : public SurfCollidePiston {
         double len = sqrt(dir[0]*dir[0] + dir[1]*dir[1] + dir[2]*dir[2]);
         if (len > 0.0) for (int k = 0; k < 3; k++) dir[k] /= len;
         auto rand_gen = KK_SR_PROB(m).rng_get();
-        pool.reshare(epool,ip,ip - d_particles.data(),
+        double eshare = pool.total(epool,etrans,isp_in,ip,jp);
+        pool.reshare(eshare,ip,ip - d_particles.data(),
                      jp,jp ? jp - d_particles.data() : -1,norm,
                      len > 0.0 ? dir : NULL,wall,rand_gen,
                      fix_ambi_kk_copy.obj,fix_vibmode_kk_copy.obj);
