@@ -253,7 +253,16 @@ class SurfCollideSpecularKokkos : public SurfCollideSpecular {
       int j_orig = j;
       fix_ambi_kk_copy.obj.surf_react_kokkos(&iorig,i,j);
       if (jp && j < 0) {
-        d_particles[j_orig].flag = PDISCARD;
+        // without atomics the electron just created is the last particle:
+        //   drop it as the host does (nlocal--), so the particle order, and
+        //   the results of an exact build, match the host; with atomics
+        //   another thread may have added a particle since, so flag it,
+        //   and migration deletes it
+        if (ATOMIC_REDUCTION == 0 && j_orig == d_nlocal()-1) {
+          if (ambi_flag) fix_ambi_kk_copy.obj.zero_slot(j_orig);
+          if (vibmode_flag) fix_vibmode_kk_copy.obj.zero_slot(j_orig);
+          d_nlocal()--;
+        } else d_particles[j_orig].flag = PDISCARD;
         jp = NULL;
       }
     }
@@ -266,7 +275,12 @@ class SurfCollideSpecularKokkos : public SurfCollideSpecular {
         pool.needed(ip,jp,isp_in)) {
       double dir[3] = {ip->v[0],ip->v[1],ip->v[2]};
       double len = sqrt(dir[0]*dir[0] + dir[1]*dir[1] + dir[2]*dir[2]);
-      if (len > 0.0) for (int k = 0; k < 3; k++) dir[k] /= len;
+      // scale by 1/len, as MathExtra::scale3() on the host, not divide:
+      //   the exact build must reproduce the host bit for bit
+      if (len > 0.0) {
+        double s = 1.0/len;
+        for (int k = 0; k < 3; k++) dir[k] *= s;
+      }
       auto rand_gen = KK_SR_PROB(m).rng_get();
       double eshare = pool.total(epool,etrans,isp_in,ip,jp);
       pool.reshare(eshare,ip,ip - d_particles.data(),

@@ -1,0 +1,54 @@
+################################################################################
+# surface reactions on a moving piston
+#
+# A closed box of N2 at 3000 K, dilute enough that the gas does not collide,
+# with a piston at xlo that recedes at 200 m/s; the other faces are specular.
+# All walls dissociate N2, ionize N into N+ and an electron, and neutralize
+# N+ (air.surf.piston).  The piston exchanges no energy with the gas in its own
+# frame: the products share the incident energy in that frame, leave along
+# the reflected direction, and each is moved for its own remaining time.
+# The atoms carry no rotational or vibrational energy (eatom stays 0).  The
+# receding piston slows the particles it reflects and deletes those that do
+# not return into the box within the step, so Np and etot fall.
+#
+# Note:
+#  - The "comm/sort" option to the "global" command is used to match MPI runs.
+#  - The "twopass" option is used to match Kokkos runs.
+# The "comm/sort" and "twopass" options should not be used for production runs.
+################################################################################
+
+seed                12345
+dimension           3
+global              gridcut 0.0 comm/sort yes
+boundary            s s s
+create_box          0 0.001 0 0.001 0 0.001
+create_grid         4 4 4
+balance_grid        rcb cell
+
+species             air.species N2 N N+ e
+mixture             gas N2 vstream 0.0 0.0 0.0 temp 3000.0 trot 3000.0 tvib 3000.0
+mixture             atoms N N+
+global              nrho 1.0e12 fnum 1.0e-1
+
+collide             vss all air.vss
+collide_modify      vibrate discrete
+
+surf_collide        pist piston 200.0
+surf_collide        spec specular
+surf_react          wall prob air.surf.piston
+bound_modify        xlo collide pist react wall
+bound_modify        xhi ylo yhi zlo zhi collide spec react wall
+
+create_particles    gas n 10000 twopass
+
+compute             n count N2 N N+ e
+compute             e reduce sum ke erot evib
+compute             ea reduce sum erot evib subset atoms
+variable            etot equal c_e[1]+c_e[2]+c_e[3]
+variable            eatom equal c_ea[1]+c_ea[2]
+
+stats               50
+stats_style         step np nscoll nsreact c_n[*] v_etot v_eatom
+stats_modify        format float %20.15g
+timestep            1.0e-8
+run                 300

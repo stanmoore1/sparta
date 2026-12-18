@@ -45,6 +45,15 @@ class FixVibmodeKokkos : public FixVibmode {
   KOKKOS_INLINE_FUNCTION
   int &level(int index, int imode) const { return d_vibmode(index,imode); }
 
+  // zero the levels of the slot of a particle a surface collision
+  //   dropped from the end of the list, as a later add_particle() would
+
+  KOKKOS_INLINE_FUNCTION
+  void zero_slot(int index) const
+  {
+    for (int m = 0; m < (int) d_vibmode.extent(1); m++) d_vibmode(index,m) = 0;
+  }
+
  private:
   double boltz;
 

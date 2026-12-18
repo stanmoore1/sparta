@@ -45,6 +45,16 @@ class FixAmbipolarKokkos : public FixAmbipolar {
   KOKKOS_INLINE_FUNCTION
   double &velambi(int index, int k) const { return d_velambi(index,k); }
 
+  // zero the attributes of the slot of a particle a surface collision
+  //   dropped from the end of the list, as a later add_particle() would
+
+  KOKKOS_INLINE_FUNCTION
+  void zero_slot(int index) const
+  {
+    d_ionambi(index) = 0;
+    for (int k = 0; k < 3; k++) d_velambi(index,k) = 0.0;
+  }
+
  private:
 
   double boltz;
